@@ -1,0 +1,23 @@
+name: Build Creator for Mac
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Install dependencies
+        run: bash tools/mac-deps.sh
+      - name: Compile and test
+        run: make test JOBS=3
+      - name: Package and test standalone app
+        run: make package JOBS=3
+      - uses: actions/upload-artifact@v7
+        with:
+          path: build/Creator-mac-arm64.zip
+          if-no-files-found: error
+          archive: false

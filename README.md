@@ -93,9 +93,11 @@ The helper assembles and signs a standalone app in build/dist, verifies its nest
 
 New Homebrew installations provide SDL2 through sdl2-compat, which loads SDL3 at run time. The helper detects this and includes SDL3 in the app.
 
+To build on GitHub instead, select **Actions → Build Creator for Mac → Run workflow** and download **Creator-mac-arm64.zip** from the successful run. The workflow is `.github/workflows/mac.yml`. It has the same ad hoc signature as a local build.
+
 ### Build a portable Windows x64 ZIP
 
-From a Mac, you can use the included manual GitHub Actions workflow. Put the project in a private GitHub repository with `.github/workflows/windows.yml` on its default branch. Select **Actions → Build Creator for Windows → Run workflow**. Download **Creator-windows-x64.zip** from the successful run. The job runs on Windows and uploads the ZIP as a workflow artifact. It does not publish a release.
+From a Mac, you can use the included manual GitHub Actions workflow. Put the project in a private GitHub repository with `.github/workflows/win.yml` on its default branch. Select **Actions → Build Creator for Windows → Run workflow**. Download **Creator-windows-x64.zip** from the successful run. The job runs on Windows and uploads the ZIP as a workflow artifact. It does not publish a release.
 
 To build locally on a Windows x64 machine, install [MSYS2](https://www.msys2.org/) and open **MSYS2 UCRT64**. Run `pacman -Syu`. If asked to close the shell, reopen UCRT64 and repeat the update. For a project extracted to `C:\Projects\creator`, run the following in UCRT64.
 
