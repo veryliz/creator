@@ -1,6 +1,25 @@
 # Creator
 
-> **Remove the export limit:** exports of up to 30 seconds are free. Register at [platform.status402.io](https://platform.status402.io) to export longer videos. When you add $5 of credit, you get another $5, so you can try HappyWan to create videos and photos.
+## Remove the export limit
+
+Exports of up to 30 seconds are free. Register once to export longer videos:
+
+1. Open [platform.status402.io](https://platform.status402.io) and sign up with your email or Gmail account.
+2. Add $5 of credit to your account. You get another $5 free.
+3. Add the Dreamer MCP server to your favorite AI, such as ChatGPT, Claude, Gemini, Cursor or Grok. The [Dreamer page](https://platform.status402.io/account/catalog?q=drea&tool=gozcu/group/dream-v2) has the details. The server address is:
+
+   ```text
+   https://platform.status402.io/mcp/paid/veryliz/scope/dev/gozcu/group/dream-v2
+   ```
+
+4. Ask your AI: **"Hey Dreamer, register me"**. Registration uses $5 of your credit, and your license arrives by email right away.
+5. Save the `.cutkey` file from the email. In Creator, choose **☰ → Registration**, select the file, enter the same email address and choose **Register**. Do this within five days, before the license file expires.
+
+### Create videos with Dreamer
+
+Use your remaining credit to create photos and videos with HappyWan. Ask **"Dreamer, create a video"**, or ask Dreamer what it can do. You can upload photos or create images, then turn them into a video and edit it in Creator.
+
+## About Creator
 
 A C++20 video editor for Apple silicon with an experimental Windows x64 build. The app includes Qt 6, MLT 7, SDL2, OpenSSL and FFmpeg. It runs locally without a Python environment. The existing Python editor and Certificate Creator can stay installed.
 
@@ -68,7 +87,7 @@ Both Mac builds include FFmpeg next to the Creator executable. Running `make` re
 
 Exports of up to 30 seconds (900 frames at 30 fps) are free, including a selected range inside a longer project. Longer exports use the existing certificate system. The editor reads prior status402.io and Cutfield registrations without rewriting them. New activations are stored in the native app's own local data directory.
 
-For a new registration, sign up at [platform.status402.io](https://platform.status402.io). In the app, choose **☰ → Registration**, select the issued .cutkey and enter the matching email. The five-day window applies to first use. Once activated, the local registration continues to work after the certificate expires. Deleting that record or moving computers may require a new certificate. The source contains the public issuer certificate only.
+To register, follow the steps in [Remove the export limit](#remove-the-export-limit). The five-day window applies to first use. Once activated, the local registration continues to work after the certificate expires. Deleting that record or moving computers may require a new certificate. The source contains the public issuer certificate only.
 
 ## Build and test
 
