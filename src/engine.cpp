@@ -3,15 +3,20 @@
 #include <Mlt.h>
 #include <QPainter>
 #include <QImageReader>
+#ifdef Q_OS_WIN
+#include <windows.h>
+#endif
 
 void startMLT() {
     QDir app(QCoreApplication::applicationDirPath());
 #ifdef Q_OS_WIN
     // Windows MLT may derive its module path from the SDK layout, ignoring MLT_REPOSITORY.
     auto repo = app.absoluteFilePath("lib/mlt");
-    if (QDir(repo).exists())
+    if (QDir(repo).exists()) {
         qputenv("MLT_DATA", app.absoluteFilePath("share/mlt").toUtf8());
-    else
+        // MLT's loader searches the module folder instead of the app folder, which holds the FFmpeg DLLs.
+        SetDllDirectoryW(QDir::toNativeSeparators(app.absolutePath()).toStdWString().c_str());
+    } else
         repo = qEnvironmentVariable("MLT_REPOSITORY");
     const auto path = repo.toUtf8();
     std::unique_ptr<Mlt::Repository> modules(Mlt::Factory::init(path.isEmpty() ? nullptr : path.constData()));
