@@ -23,7 +23,7 @@ Use your remaining credit to create photos and videos with HappyWan. Ask **"Drea
 
 Download the ZIP for your system from the [latest release](https://github.com/veryliz/creator/releases/latest).
 
-**Mac** (Apple silicon, macOS 26 or newer): open the ZIP and move **Creator.app** to Applications. Version 0.1.2 is not notarized by Apple, so macOS blocks it the first time. To open it:
+**Mac** (Apple silicon, macOS 26 or newer): open the ZIP and move **Creator.app** to Applications. Version 0.1.3 is not notarized by Apple, so macOS blocks it the first time. To open it:
 
 1. Double-click **Creator.app** and dismiss the warning.
 2. Open **System Settings → Privacy & Security** and scroll down to **Security**.
@@ -88,14 +88,18 @@ Both Mac builds include FFmpeg next to the Creator executable. Running `make` re
 | Pan the preview | Drag the zoomed image. While cropping, moving an overlay or drawing a blur, hold **Option** or **Alt** and drag, or drag with the middle mouse button. Preview zoom and pan leave export framing unchanged. |
 | Select frames | Click a frame or drag across a range. Double-click a clip to select it from start to end. After a split, only the clicked piece is selected. Shift with an arrow extends the range. Drag on the ruler to scrub. Escape clears a selection. |
 | Cut or hold a frame | **S** splits at the playhead. **D** clears selected frames and leaves a gap. **Duplicate** on a single frame adds a silent hold. **Keep only** shifts the retained segment to frame zero. |
+| Speed up one piece | Split at each end with **S** if needed. Right-click the piece and choose **Clip speed**, or click it and use **Layer → Speed**. Pick a preset or enter a custom percentage from **100% to 800%**. Choose **1× Normal** to restore the original speed. |
 | Edit several layers | Select a range, then change **This track** to **All unlocked**. Delete, Duplicate and Keep only follow that choice. A new drag returns to one track. |
-| Reorder or transfer a clip | Press **M** to toggle **Move clip**. In this mode, click once to select a piece or drag it to move it. You can also hold Option or Alt while dragging. Move between compatible tracks. Drag past half a touching neighbor to swap. Right-click for exact timing, **Move to track** and **Close gap**. |
+| Move a clip and everything after it | Press **M** to toggle **Move clip**, or hold **Option** or **Alt** while dragging. Drag a piece along its track to move it and every later piece by the same amount, preserving gaps. Dragging left stops at the previous piece. **Move clip to frame** and changing **Timeline start** in **Clip timing** also move later clips. |
+| Move just one clip | In **Move clip** mode, hold **Shift** while dragging to move one clip or swap it past the midpoint of a touching neighbor. Dragging to another compatible track or choosing **Move to track** transfers only the selected piece. |
 | Separate the soundtrack | Right-click a clip or track and choose the detach command. Edit the new audio track independently. The original media stays intact. |
 | Position an overlay | **Overlay** adds a movie at the playhead or a still over the selected range. Movies start muted. Adjust the audio level to restore sound. In **Layer → Move or resize area**, drag inside, drag a corner or Shift-drag a new box. |
 | Make blur intermittent | Highlight a range and choose **Blur area**. Draw the rectangle. On that blur layer, select another interval and choose **Show in range** or **Hide in range**. Without a selection a new blur runs from the playhead to the end. |
 | Frame the output | Draw a **Crop** box or use **Output** for presets and even dimensions. Choose **Fit** for padding or **Fill** for trimmed edges. Clear **Use crop size for output** to keep the chosen pixel dimensions. |
 | Protect a layer | Click its padlock. The colored dot controls visibility and sound. Both settings persist in the project. |
 | Navigate a cut | **B** adds a named track bookmark. Click a flag or open **Bookmarks**. The lower toolbar provides timeline zoom, Undo and Redo. |
+
+Speed changes apply to preview and export. For example, a six-second clip at **2×** lasts three seconds. Later clips on that track move three seconds earlier, keeping any gaps. Attached audio plays faster and rises in pitch. Other tracks, including detached audio, stay in place.
 
 ## Registration
 
@@ -181,7 +185,7 @@ Both targets pack and unpack the app and compare each input file before writing 
 
 ## Implementation and limits
 
-- The project format is version 1 JSON at 30 fps. The timeline uses half-open ranges internally. Video and audio establish movie length. A blur cannot extend it.
+- Creator reads version 1 and 2 JSON projects at 30 fps. Projects with speed changes or fractional source cuts are saved as version 2 and require an updated Creator. Other projects stay at version 1. The timeline uses half-open ranges internally. Video and audio establish movie length. A blur cannot extend it.
 - MLT playlists decode and seek each track. The C++ compositor draws the layers and rectangular blur, and mixes 48 kHz stereo PCM. The preview buffers up to four frames. The exporter sends the same composition to FFmpeg for H.264 video and AAC audio, checks frame count, dimensions and audio, then commits the output.
 - The working canvas is 1920 × 1080 SDR. Larger output sizes upscale that canvas. A small preview and the final render can differ. Check time-critical edits on variable-rate footage and inspect blur coverage before sharing sensitive video.
 - There is no autosave, automatic media relinking, proxy generation or motion tracking. Save often. Test on copies of important projects. Hardware audio output, long projects, Windows deployment and public release packaging still need validation.

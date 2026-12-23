@@ -117,6 +117,22 @@ int selfTest(const QStringList &args) {
             "Editor split failed.");
     editor.undo();
     if (args.contains("--fixture")) {
+        editor.seek(30);
+        editor.edit("split");
+        editor.seek(150);
+        editor.edit("split");
+        editor.changeSpeed(1, 200);
+        waitOn([&] { return !editor.pending; });
+        require(editor.pos == 30 && editor.a == 30 && editor.b == 90, "Fast clip selection failed.");
+        if (args.contains("--snapshot") && !QFile::exists("native-speed.png"))
+            editor.grab().save("native-speed.png");
+        editor.togglePlay();
+        waitOn([&] { return editor.pos >= 36 || !editor.playing; });
+        require(editor.pos >= 36, "Fast clip playback failed.");
+        editor.stop();
+        editor.undo();
+        editor.undo();
+        editor.undo();
         interactionChecks(editor, p, args);
         renderChecks(p, temp);
     }

@@ -91,17 +91,21 @@ struct Engine::Impl {
     Project project;
     Mlt::Profile profile;
     std::vector<std::unique_ptr<Mlt::Playlist>> lists;
+    // Playlists contain unscaled source frames, even for shortened timeline pieces.
+    QVector<QVector<int>> starts;
     QHash<QString, QImage> images;
     explicit Impl(const Project &p) : project(p) {
         project.validate();
         profileAt30(profile);
         for (const Layer &layer : p.tracks) {
             auto &list = lists.emplace_back(std::make_unique<Mlt::Playlist>(profile));
+            auto &positions = starts.emplaceBack();
             if (!layer.enabled || layer.kind == "blur")
                 continue;
-            int end = 0;
+            int end = 0, extra = 0;
             QHash<QString, std::shared_ptr<Mlt::Producer>> producers;
             for (const auto &c : layer.clips) {
+                positions.append(c.at + extra);
                 if (c.at > end)
                     list->blank(c.at - end - 1);
                 if (c.still) {
@@ -123,7 +127,9 @@ struct Engine::Impl {
                         require(convert.is_valid(), "Missing MLT swresample filter.");
                         reader->attach(convert);
                     }
-                    int last = c.offset + (c.freeze ? 1 : c.length) - 1;
+                    int last = c.offset + (c.freeze ? 1 : c.sourceFrames()) - 1;
+                    if (!c.freeze)
+                        extra += c.sourceFrames() - c.length;
                     // The Python importer rounds a fractional last frame up. MLT rounds to nearest.
                     if (last == reader->get_length() && c.source == last + 1) {
                         reader->set("length", last + 1);
@@ -148,6 +154,51 @@ static QRect placed(QSize source, QRect area, bool fill = false) {
             source.scaled(area.size(), fill ? Qt::KeepAspectRatioByExpanding : Qt::KeepAspectRatio));
     r.moveCenter(area.center());
     return r;
+}
+static std::unique_ptr<Mlt::Frame> readFrame(Mlt::Playlist &list, int pos) {
+    if (list.position() != pos)
+        list.seek(pos);
+    std::unique_ptr<Mlt::Frame> frame(list.get_frame());
+    require(frame && frame->is_valid(), "MLT frame unavailable.");
+    return frame;
+}
+
+// A 30 fps frame holds 1,600 stereo samples, or 16 per hundredth of a source frame.
+// Average each output sample's source interval, including fractional edges. Stop
+// at the exact cut and leave any unused fraction of the last output frame silent.
+static void mixClip(std::array<int, 3200> &mix, Mlt::Playlist &list, Mlt::Frame &first, int pos,
+                    const Clip &clip, int local, int volume) {
+    const int start = (clip.phase + local * clip.speed) % 100 * 16;
+    const int ticks = qMin(clip.speed, clip.sourceTicks() - local * clip.speed);
+    const int end = start + ticks * 16;
+    std::array<int, 3200> sum{};
+    for (int base = 0; base < end; base += 1600) {
+        auto next = base ? readFrame(list, pos + base / 1600) : nullptr;
+        auto &frame = next ? *next : first;
+        int rate = 48000, channels = 2, samples = 1600;
+        auto format = mlt_audio_s16;
+        auto data = static_cast<qint16 *>(frame.get_audio(format, rate, channels, samples));
+        require(data && format == mlt_audio_s16 && rate == 48000 && channels == 2,
+                "MLT could not convert the audio.");
+        if (!clip.retimed()) {
+            for (int i = 0; i < qMin(3200, samples * 2); ++i)
+                mix[i] += data[i] * volume / 100;
+            return;
+        }
+        for (int i = qMax(0, start - base); i < qMin(samples, qMin(1600, end - base)); ++i) {
+            const int index = (base + i - start) * 100;
+            const int dest = index / clip.speed;
+            const int weight = qMin(100, clip.speed - index % clip.speed);
+            for (int channel = 0; channel < 2; ++channel) {
+                int sample = data[2 * i + channel];
+                sum[2 * dest + channel] += weight * sample;
+                if (weight < 100)
+                    sum[2 * (dest + 1) + channel] += (100 - weight) * sample;
+            }
+        }
+    }
+    for (int i = 0; i < 3200; ++i)
+        mix[i] += sum[i] / clip.speed * volume / 100;
 }
 Packet Engine::frame(int n, QSize target, bool sound, bool original) {
     const Project &p = d->project;
@@ -180,15 +231,10 @@ Packet Engine::frame(int n, QSize target, bool sound, bool original) {
         bool audible = sound && c.sound && !c.freeze && !c.still && l.volume;
         if (!picture && !audible)
             continue;
-        std::unique_ptr<Mlt::Frame> frame;
-        if (!c.still) {
-            auto &list = *d->lists.at(row);
-            int pos = c.freeze ? c.at : n;
-            if (list.position() != pos)
-                list.seek(pos);
-            frame.reset(list.get_frame());
-            require(frame && frame->is_valid(), "MLT frame unavailable.");
-        }
+        const int local = n - c.at;
+        const int pos = d->starts.at(row).at(idx) + (c.freeze ? 0 : (c.phase + local * c.speed) / 100);
+        auto &list = *d->lists.at(row);
+        auto frame = c.still ? nullptr : readFrame(list, pos);
         if (picture) {
             QImage image;
             if (c.still)
@@ -206,15 +252,8 @@ Packet Engine::frame(int n, QSize target, bool sound, bool original) {
             draw.setOpacity(l.opacity / 100.0);
             draw.drawImage(placed(image.size(), l.rect), image);
         }
-        if (audible) {
-            int rate = 48000, channels = 2, samples = 1600;
-            auto format = mlt_audio_s16;
-            auto data = static_cast<qint16 *>(frame->get_audio(format, rate, channels, samples));
-            require(data && format == mlt_audio_s16 && rate == 48000 && channels == 2,
-                    "MLT could not convert the audio.");
-            for (int i = 0; i < qMin(3200, samples * 2); ++i)
-                mix[i] += data[i] * l.volume / 100;
-        }
+        if (audible)
+            mixClip(mix, list, *frame, pos, c, local, l.volume);
     }
     if (sound)
         for (size_t i = 0; i < mix.size(); ++i)

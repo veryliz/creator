@@ -227,7 +227,7 @@ Timeline::Timeline(Editor *editor) : e(editor) {
 }
 void Timeline::resetDrag() {
     source = anchor = clip = drop = at = proposed = -1;
-    scrub = validDrop = false;
+    scrub = validDrop = single = false;
     update();
 }
 int Timeline::bookmarkAt(int row, QPoint point) const {
@@ -274,6 +274,7 @@ void Timeline::paintEvent(QPaintEvent *event) {
         p.setPen(QColor("#7c8aa4"));
         p.drawText(rect(), Qt::AlignCenter, "No layers yet");
     }
+    const bool ripple = validDrop && source == drop && !single;
     for (int row = 0; row < e->project.tracks.size(); row++) {
         const Layer &l = e->project.tracks.at(row);
         int y = yFor(row);
@@ -299,16 +300,24 @@ void Timeline::paintEvent(QPaintEvent *event) {
         p.drawArc(QRect(179, y + 11, 8, 13), 0, (l.locked ? 180 : 115) * 16);
         p.setRenderHint(QPainter::Antialiasing, false);
         p.setOpacity(l.enabled ? (l.locked ? .62 : 1) : .35);
-        for (auto &c : l.clips) {
-            QRect r(xFor(c.at), y + 4, qMax(1, xFor(c.end()) - xFor(c.at) - 2), heightPer - 8);
+        const bool previewMove = ripple && source == row;
+        const int shift = previewMove ? proposed - l.clips.at(clip).at : 0;
+        for (int i = 0; i < l.clips.size(); ++i) {
+            const auto &c = l.clips.at(i);
+            const bool follows = previewMove && i >= clip;
+            const int start = c.at + (follows ? shift : 0);
+            const QColor color = follows ? QColor("#5ce3ba") : accent;
+            QRect r(xFor(start), y + 4, qMax(1, xFor(start + c.length) - xFor(start) - 2), heightPer - 8);
             p.setPen(Qt::NoPen);
-            p.setBrush(accent.darker(240));
+            p.setBrush(color.darker(240));
             p.drawRoundedRect(r, 5, 5);
-            p.fillRect(r.adjusted(0, 0, 0, -r.height() + 3), accent);
+            p.fillRect(r.adjusted(0, 0, 0, -r.height() + 3), color);
             p.setBrush(Qt::NoBrush);
             p.setPen(QColor("#f1f7ff"));
             QString name = c.file.isEmpty() ? "Blur  " + QString::number(l.strength) + "%"
                                             : QFileInfo(c.file).fileName();
+            if (c.speed != 100)
+                name.prepend(c.speedLabel() + "  ");
             if (c.sound && l.video())
                 name += "   ♪";
             if (r.width() > 20)
@@ -318,7 +327,8 @@ void Timeline::paintEvent(QPaintEvent *event) {
         p.setOpacity(1);
         if (e->hasSelection && e->project.length() &&
             (e->scope->currentIndex() ? !l.locked : e->active == row)) {
-            QRect sel(xFor(e->a), y + 2, qMax(2, xFor(e->b) - xFor(e->a) - 1), heightPer - 5);
+            QRect sel(xFor(e->a + shift), y + 2,
+                      qMax(2, xFor(e->b + shift) - xFor(e->a + shift) - 1), heightPer - 5);
             p.fillRect(sel, QColor(254, 196, 78, 40));
             p.setPen(QColor("#ffd477"));
             p.drawRect(sel);
@@ -332,7 +342,7 @@ void Timeline::paintEvent(QPaintEvent *event) {
             p.fillRect(x, y, 8, 6, QColor("#ffdf7b"));
         }
     }
-    if (clip >= 0 && drop >= 0 && at >= 0) {
+    if (!ripple && clip >= 0 && drop >= 0 && at >= 0) {
         int len = e->project.tracks.at(source).clips.at(clip).length;
         p.fillRect(xFor(validDrop ? proposed : at), yFor(drop) + 4, qMax(2, xFor(len) - head),
                    heightPer - 8, validDrop ? QColor(92, 227, 186, 160) : QColor(238, 86, 95, 160));
@@ -413,14 +423,18 @@ void Timeline::mouseMoveEvent(QMouseEvent *ev) {
         if (at < 0 && (ev->pos() - pressPoint).manhattanLength() < QApplication::startDragDistance())
             return;
         drop = trackAt(ev->pos().y());
+        single = ev->modifiers().testFlag(Qt::ShiftModifier);
         at = qMax(0, int((ev->pos().x() - head + 0.5) / scale()) - delta);
         validDrop = false;
         if (drop >= 0) {
             try {
                 auto next = e->project;
-                proposed = next.move(source, clip, drop, at, true);
+                proposed = next.move(source, clip, drop, at, true, single);
                 validDrop = true;
-                e->info(QString("Drop on %1 at frame %2").arg(next.tracks.at(drop).name).arg(proposed));
+                const auto &track = next.tracks.at(drop);
+                int count = source == drop && !single ? int(track.clips.size()) - clip : 1;
+                e->info(count > 1 ? QString("Move %1 clips starting at frame %2").arg(count).arg(proposed)
+                                  : QString("Drop on %1 at frame %2").arg(track.name).arg(proposed));
             } catch (const std::exception &err) {
                 e->info(err.what());
             }
@@ -433,7 +447,7 @@ void Timeline::mouseReleaseEvent(QMouseEvent *ev) {
         return;
     if (clip >= 0 && drop >= 0 && validDrop &&
         (source != drop || proposed != e->project.tracks.at(source).clips.at(clip).at))
-        e->moveClip(source, clip, drop, at, true);
+        e->moveClip(source, clip, drop, at, true, single);
     resetDrag();
 }
 void Timeline::contextMenuEvent(QContextMenuEvent *ev) {

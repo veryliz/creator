@@ -13,12 +13,15 @@ template <typename Fn> void rejected(Fn fn) {
 bool silence(const Packet &packet) {
     return std::all_of(packet.pcm.begin(), packet.pcm.end(), [](auto v) { return v == 0; });
 }
-void gesture(QWidget *w, QPoint start, QPoint end, Qt::KeyboardModifiers modifiers = Qt::NoModifier) {
+void gesture(QWidget *w, QPoint start, QPoint end, Qt::KeyboardModifiers modifiers = Qt::NoModifier,
+             std::function<void()> duringDrag = {}) {
     for (auto type : {QEvent::MouseButtonPress, QEvent::MouseMove, QEvent::MouseButtonRelease}) {
         QPointF p = type == QEvent::MouseButtonPress ? start : end;
         QMouseEvent ev(type, p, p, type == QEvent::MouseMove ? Qt::NoButton : Qt::LeftButton,
                        type == QEvent::MouseButtonRelease ? Qt::NoButton : Qt::LeftButton, modifiers);
         QApplication::sendEvent(w, &ev);
+        if (type == QEvent::MouseMove && duringDrag)
+            duringDrag();
     }
 }
 void viewportChecks(Editor &e) {
@@ -89,7 +92,7 @@ void viewportChecks(Editor &e) {
     e.zoomFit->click();
     std::cout << "PASS preview wheel, pinch, shortcuts, pointer anchoring, pan, Fit and zoomed crop." << std::endl;
 }
-void timelineChecks(Editor &e) {
+void timelineChecks(Editor &e, const QStringList &args) {
     auto t = e.timeline;
     t->setFocus();
     auto key = [t](Qt::Key k) {
@@ -119,6 +122,20 @@ void timelineChecks(Editor &e) {
     click(0, 87, true);
     require(e.hasSelection && e.a == 61 && e.b == 122 && e.pos == 87 && e.last->value() == 121,
             "Double-click crossed a split.");
+    require(e.speedBtn->isEnabled(), "Clip speed control unavailable.");
+    auto menu = e.speedBtn->menu();
+    menu->aboutToShow();
+    for (auto action : menu->actions())
+        if (action->text().startsWith("2×"))
+            action->trigger();
+    require(e.layer()->clips.at(1).speed == 200 && e.a == 61 && e.b == 92 && e.pos == 61 &&
+                e.layer()->clips.at(2).at == 92 && e.project.tracks.at(1).clips.first().at == 60,
+            "Speed action changed the wrong piece or track.");
+    e.undo();
+    require(e.layer()->clips.at(1).speed == 100 && e.pos == 87 && e.b == 122, "Undo speed failed.");
+    e.undo(true);
+    require(e.layer()->clips.at(1).speed == 200 && e.b == 92, "Redo speed failed.");
+    e.undo();
     click(0, 122, true);
     require(e.a == 122 && e.b == 180, "Split edge should select the piece on its right.");
     click(0, 200, true);
@@ -130,6 +147,28 @@ void timelineChecks(Editor &e) {
     click(0, 90);
     require(e.active == 0 && e.hasSelection && e.a == 61 && e.b == 122,
             "Move clip did not select just the clicked piece.");
+    gesture(t, point(0, 90), point(0, 130), Qt::NoModifier, [&] {
+        require(t->validDrop && t->proposed == 101 && e.layer()->clips[1].at == 61 &&
+                    e.layer()->clips[3].at == 180, "Drag preview changed the project before release.");
+        if (args.contains("--snapshot") && !QFile::exists("native-move.png"))
+            e.grab().save("native-move.png");
+    });
+    require(e.pos == 101 && e.layer()->clips[0].at == 0 && e.layer()->clips[1].at == 101 &&
+                e.layer()->clips[2].at == 162 && e.layer()->clips[3].at == 220 &&
+                e.project.tracks.at(1).clips.first().at == 60, "Drag did not move the downstream clips.");
+    e.undo();
+    require(e.layer()->clips[1].at == 61 && e.layer()->clips[3].at == 180, "Move undo failed.");
+    e.undo(true);
+    require(e.layer()->clips[1].at == 101 && e.layer()->clips[3].at == 220, "Move redo failed.");
+    key(Qt::Key_M);
+    gesture(t, point(0, 130), point(0, 40), Qt::AltModifier);
+    key(Qt::Key_M);
+    require(e.pos == 61 && e.layer()->clips[2].at == 122 && e.layer()->clips[3].at == 180,
+            "Moving left should stop against the preceding clip.");
+    gesture(t, point(0, 90), point(0, 130), Qt::ShiftModifier);
+    require(e.layer()->clips[1].offset == 122 && e.layer()->clips[2].offset == 61 &&
+                e.layer()->clips[3].at == 180, "Shift-drag did not swap individual pieces.");
+    e.undo();
     gesture(t, point(1, 90), point(1, 120));
     require(e.active == 1 && e.layer()->clips.first().at == 90, "Move clip drag lost its offset.");
     key(Qt::Key_M);
@@ -148,24 +187,66 @@ void modelChecks() {
     Layer v{"Movie"};
     v.clips = {{0, 180, 0, 180, "clip.mp4", true}, {180, 180, 0, 180, "second.mp4", true}};
     p.tracks = {v, Layer{"Audio", "audio"}, Layer{"Blank"}, Layer{"Mask", "blur"}};
+    auto speed = v;
+    speed.split(61);
+    speed.clips.last().at += 7;
+    speed.setSpeed(1, 150);
+    require(speed.clips[1].length == 80 && speed.clips[1].sourceFrames() == 119 &&
+                speed.clips[2].at == 148 && speed.clips[2].speed == 100, "Speed lost trim or gap.");
+    speed.setSpeed(1, 237);
+    require(speed.clips[1].length == 51 && speed.clips[1].sourceTicks() == 11900,
+            "Custom speed lost the source range.");
+    speed.setSpeed(1, 100);
+    require(speed.clips[1].length == 119 && speed.clips[2].at == 187, "Normal speed lost end frame.");
+    speed.setSpeed(1, 150);
+    speed.split(64);
+    require(speed.clips[2].offset == 65 && speed.clips[2].phase == 50 &&
+                speed.clips[2].sourceTicks() == 11450, "Split lost a fraction of a frame.");
+    speed.edit("duplicate", 65, 66);
+    require(speed.clips[speed.index(66)].freeze && speed.clips[speed.index(66)].offset == 67 &&
+                !speed.clips[speed.index(66)].retimed(), "Fast frame hold used the wrong source.");
+    rejected([&] { speed.setSpeed(speed.index(66), 200); });
+    rejected([&] { speed.setSpeed(0, 801); });
+    speed.locked = true;
+    rejected([&] { speed.setSpeed(0, 200); });
     p.tracks[3].mask(0, 600, true);
     require(p.length() == 360, "Blur extended the movie.");
     p.tracks[3].mask(25, 45, false);
     p.tracks[3].mask(25, 45, true);
     require(p.tracks[3].clips.size() == 1, "Mask did not merge.");
     p.tracks[0].split(120);
-    require(p.move(0, 0, 0, 29, true) == 0 && p.move(0, 0, 0, 35, true) == 60 &&
+    auto moved = p;
+    auto &clips = moved.tracks[0].clips;
+    clips[2].at += 17;
+    moved.tracks[0].setSpeed(1, 200);
+    require(moved.move(0, 1, 0, 220) == 220 && clips[0].at == 0 && clips[1].at == 220 &&
+                clips[1].speed == 200 && clips[1].offset == 120 && clips[2].at == 267,
+            "Exact move lost a gap, speed or trim.");
+    rejected([&] { moved.move(0, 1, 0, 119); });
+    rejected([&] { moved.move(0, 1, 0, limit - 100); });
+    require(clips[1].at == 220 && clips[2].at == 267, "Rejected move changed clips.");
+    require(moved.move(0, 1, 0, limit, true) == limit - 227 && moved.length() == limit,
+            "Drag did not clamp the entire group.");
+    moved.move(0, 1, 0, 120);
+    moved.move(0, 1, 2, 50);
+    require(clips.size() == 2 && clips[1].at == 167 && moved.tracks[2].clips.size() == 1 &&
+                moved.tracks[2].clips.first().at == 50, "Transfer moved other clips.");
+    require(p.move(0, 0, 0, 29, true, true) == 0 && p.move(0, 0, 0, 35, true, true) == 60 &&
                 p.tracks[0].clips[0].offset == 120,
             "Clip swap failed.");
-    require(p.move(0, 1, 0, 0, true) == 0 && p.tracks[0].clips[0].offset == 0, "Reverse swap failed.");
-    rejected([&] { p.move(0, 0, 0, 70); });
+    require(p.move(0, 1, 0, 0, true, true) == 0 && p.tracks[0].clips[0].offset == 0, "Reverse swap failed.");
+    require(p.move(0, 0, 0, 70) == 70 && p.tracks[0].clips[1].at == 190 && p.length() == 430,
+            "Moving the first clip did not shift the whole track.");
+    p.move(0, 0, 0, 0);
     rejected([&] { p.move(0, 0, 1, 0); });
     p.tracks[2].locked = true;
     rejected([&] { p.move(0, 0, 2, 0); });
     require(p.tracks[0].clips.size() == 3 && p.tracks[2].clips.isEmpty(), "Rejected move changed clips.");
     p.tracks[0].retime(0, 15, 5, 90);
     rejected([&] { p.tracks[0].retime(0, 15, 175, 90); });
-    rejected([&] { p.tracks[0].retime(0, 50, 5, 90); });
+    require(p.tracks[0].clips[1].at == 135 && p.tracks[0].clips[2].at == 195,
+            "Changing timeline start did not shift later clips.");
+    rejected([&] { p.tracks[0].retime(0, 50, 5, 121); });
     require(p.tracks[0].clips[0].at == 15 && p.tracks[0].clips[0].offset == 5, "Timing was lost.");
     p.detach(0, 0);
     p.tracks.last().locked = true;
@@ -176,12 +257,12 @@ void modelChecks() {
     require(p.tracks[0].clips[1].freeze && p.tracks[0].clips[1].offset == 6,
             "Duplicate frame lost its source time.");
     p.validate();
-    std::cout << "PASS project duration, clip timing, reorder, atomic moves, group edits and holds."
+    std::cout << "PASS project duration, clip timing, ripple moves, reorder, atomic moves, group edits and holds."
               << std::endl;
 }
 void interactionChecks(Editor &e, const Project &fixture, const QStringList &args) {
     viewportChecks(e);
-    timelineChecks(e);
+    timelineChecks(e, args);
     e.dirty = false;
     e.load({});
     require(!e.layer() && !e.project.length(), "New project is not empty.");
@@ -262,6 +343,68 @@ void renderChecks(const Project &fixture, QTemporaryDir &temp) {
     original.tracks.resize(1);
     Engine full(original);
     require(full.frame(100, p.size, false).image == after.image, "Source timing changed after delete.");
+    auto fast = original;
+    auto &track = fast.tracks[0];
+    track.split(17);
+    track.split(77);
+    track.setSpeed(1, 200);
+    require(fast.length() == 330 && track.clips[2].at == 47, "Fast piece left a gap.");
+    auto path = temp.filePath("speed.cutfield");
+    fast.save(path);
+    auto loaded = Project::load(path);
+    Engine sped(loaded);
+    for (int n : {16, 17, 18, 29, 46, 47, 150, 20}) {
+        int source = n < 17 ? n : n < 47 ? 17 + 2 * (n - 17) : n + 30;
+        require(sped.frame(n, p.size, false).image == full.frame(source, p.size, false).image,
+                QString("Wrong source image after speed change at frame %1.").arg(n));
+    }
+    auto audio = fixture;
+    audio.tracks = {fixture.tracks.last()};
+    audio.tracks[0].volume = 100;
+    Engine slowAudio(audio);
+    audio.tracks[0].setSpeed(0, 200);
+    Engine fastAudio(audio);
+    auto pcm = fastAudio.frame(0, {}, true).pcm;
+    for (int block : {0, 1}) {
+        auto src = slowAudio.frame(block, {}, true).pcm;
+        for (int i = 0; i < 1600; ++i) {
+            int j = 4 * (i / 2) + i % 2;
+            require(pcm[block * 1600 + i] == (src[j] + src[j + 2]) / 2,
+                    "Audio did not advance at the clip speed.");
+        }
+    }
+    audio.tracks[0].setSpeed(0, 150);
+    Engine fractionalAudio(audio);
+    auto first = fractionalAudio.frame(0, {}, true).pcm;
+    auto second = fractionalAudio.frame(1, {}, true).pcm;
+    auto middle = slowAudio.frame(1, {}, true).pcm;
+    for (int channel : {0, 1}) {
+        require(first[3198 + channel] == (middle[1596 + channel] + 2 * middle[1598 + channel]) / 3 &&
+                    second[channel] == (2 * middle[1600 + channel] + middle[1602 + channel]) / 3,
+                "Fractional speed lost audio at a frame boundary.");
+    }
+    audio.tracks[0].setSpeed(0, 100);
+    audio.tracks[0].split(9);
+    audio.tracks[0].setSpeed(0, 800);
+    Engine eight(audio);
+    auto last = eight.frame(1, {}, true);
+    require(!silence(last) && std::all_of(last.pcm.begin() + 400, last.pcm.end(),
+                                         [](auto sample) { return sample == 0; }) &&
+                !silence(eight.frame(2, {}, true)),
+            "Fast clip audio leaked across the cut.");
+    track.setSpeed(1, 150);
+    track.split(20);
+    fast.save(path);
+    auto fractional = Project::load(path);
+    require(fractional.tracks[0].clips[2].phase == 50 && fractional.tracks[0].clips[2].speed == 150,
+            "Project lost fractional cut.");
+    Engine split(fractional);
+    require(split.frame(21, p.size, true).image == full.frame(23, p.size, false).image,
+            "Fractional cut shifted the video.");
+    auto exported = temp.filePath("speed.mp4");
+    exportMovie(fractional, 14, 60, exported, [](int) { return true; });
+    require(Engine::importFile(exported).end() == 46, "Fast clip export duration changed.");
+    std::cout << "PASS per-clip speed, source images, audio timing, fractional splits and MP4." << std::endl;
     original.edit("duplicate", 50, 51, 0, false);
     Engine repeated(original);
     auto freeze = repeated.frame(51, p.size, true);

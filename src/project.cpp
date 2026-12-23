@@ -5,8 +5,13 @@ std::optional<Clip> Clip::part(int a, int b, int dest) const {
     if (lo >= hi)
         return {};
     Clip c = *this;
-    if (!still && !freeze && !file.isEmpty())
-        c.offset += lo - at;
+    if (canSpeed()) {
+        int start = phase + (lo - at) * speed;
+        c.offset += start / 100;
+        c.phase = start % 100;
+        if (hi < end())
+            c.tail = 0;
+    }
     c.at = dest + lo - a;
     c.length = hi - lo;
     return c;
@@ -19,6 +24,21 @@ bool Layer::intersects(int a, int b) const {
     return std::any_of(clips.cbegin(), clips.cend(),
                        [=](const Clip &c) { return c.at < b && c.end() > a; });
 }
+int Layer::moveStart(int i, int frame, int boundary, bool drag) {
+    editable();
+    require(i >= 0 && i < clips.size(), "Select a clip.");
+    const int first = i ? clips.at(i - 1).end() : 0;
+    const int last = boundary - (end() - clips.at(i).at);
+    require(first <= last, "The clips do not fit within the timeline.");
+    if (drag)
+        frame = qBound(first, frame, last);
+    require(frame >= first, "The clip cannot overlap the previous clip.");
+    require(frame <= last, "The last clip would exceed the timeline.");
+    const int delta = frame - clips.at(i).at;
+    for (int j = i; j < clips.size(); ++j)
+        clips[j].at += delta;
+    return frame;
+}
 void Layer::retime(int i, int at, int offset, int duration) {
     editable();
     require(i >= 0 && i < clips.size(), "Select a clip.");
@@ -26,15 +46,36 @@ void Layer::retime(int i, int at, int offset, int duration) {
                 offset <= limit,
             "The clip must fit within the timeline.");
     Layer candidate = *this;
-    Clip c = candidate.clips.takeAt(i);
-    if (!c.still && !c.freeze && kind != "blur") {
-        require(offset + duration <= c.source, "Source start and duration exceed the available frames.");
+    auto &c = candidate.clips[i];
+    if (duration != c.length)
+        c.tail = 0;
+    c.length = duration;
+    if (c.canSpeed()) {
+        if (offset != c.offset)
+            c.phase = 0;
+        require(offset + c.sourceFrames() <= c.source, "Source start and duration exceed the available frames.");
         c.offset = offset;
     }
-    c.at = at;
-    c.length = duration;
-    candidate.insertClip(c);
+    require(i + 1 == clips.size() || c.end() <= clips.at(i + 1).at,
+            "The new duration would overlap the next clip.");
+    candidate.moveStart(i, at);
     clips = std::move(candidate.clips);
+}
+void Layer::setSpeed(int i, int percent) {
+    editable();
+    require(i >= 0 && i < clips.size() && clips.at(i).canSpeed(), "Select a movie or audio clip.");
+    require(percent >= 100 && percent <= 800, "Choose a speed from 1× to 8×.");
+    const int ticks = clips.at(i).sourceTicks();
+    const int length = (ticks + percent - 1) / percent;
+    const int shift = length - clips.at(i).length;
+    require(end() + shift <= limit, "The slower clip would exceed the timeline limit.");
+    auto &clip = clips[i];
+    clip.speed = percent;
+    clip.length = length;
+    clip.tail = length * percent - ticks;
+    // Ripple just this track, retaining the gaps between its clips.
+    for (int j = i + 1; j < clips.size(); ++j)
+        clips[j].at += shift;
 }
 void Layer::split(int f) {
     editable();
@@ -51,8 +92,11 @@ void Layer::edit(QString action, int a, int b) {
     auto copy = [&](int lo, int hi, int dest, bool freeze = false) {
         for (auto &c : std::as_const(clips))
             if (auto p = c.part(lo, hi, dest)) {
-                if (freeze && kind != "blur")
+                if (freeze && kind != "blur") {
                     p->freeze = true;
+                    p->speed = 100;
+                    p->phase = p->tail = 0;
+                }
                 out.append(*p);
             }
     };
@@ -126,7 +170,7 @@ void Project::edit(QString action, int a, int b, int row, bool allUnlocked) {
             l.edit(action, a, b);
     }
 }
-int Project::move(int row, int clip, int dest, int f, bool drag) {
+int Project::move(int row, int clip, int dest, int f, bool drag, bool single) {
     require(row >= 0 && dest >= 0 && row < tracks.size() && dest < tracks.size() && clip >= 0 &&
                 clip < tracks.at(row).clips.size(),
             "Select a clip.");
@@ -136,14 +180,17 @@ int Project::move(int row, int clip, int dest, int f, bool drag) {
     to.editable();
     require(row == dest || (from.video() && to.video()) || (from.kind == "audio" && to.kind == "audio"),
             "Choose a matching track.");
+    const int boundary = from.kind == "blur" ? length() : limit;
+    if (row == dest && !single)
+        return from.moveStart(clip, f, boundary, drag);
     Clip c = from.clips.at(clip);
-    int maximum = (from.kind == "blur" ? length() : limit) - c.length;
+    int maximum = boundary - c.length;
     if (drag && maximum >= 0)
         f = qBound(0, f, maximum);
     require(f >= 0 && f <= maximum, "Move the clip within the timeline.");
     if (drag && row == dest && f != c.at) {
         int direction = f > c.at ? 1 : -1, remaining = qAbs(f - c.at);
-        // An overlapping drop reorders touching pieces. A gap ends the run.
+        // Shift-drag reorders touching pieces. A gap ends the run.
         auto run = from.clips;
         run.removeAt(clip);
         bool overlap = std::any_of(run.cbegin(), run.cend(),
@@ -213,6 +260,11 @@ void Project::validate() const {
                         c.offset >= 0 && c.offset <= limit && c.source >= 0 && c.source <= limit,
                     "Invalid or overlapping clips.");
             require((l.kind == "blur") == c.file.isEmpty(), "Invalid source.");
+            if (c.retimed())
+                require(c.canSpeed() && c.speed >= 100 && c.speed <= 800 && c.phase >= 0 &&
+                            c.phase < 100 && c.tail >= 0 && c.tail < c.speed &&
+                            c.offset + c.sourceFrames() <= c.source,
+                        "Invalid clip speed or source range.");
             end = c.end();
         }
         for (auto it = l.marks.begin(); it != l.marks.end(); ++it)
@@ -241,18 +293,22 @@ void Project::save(const QString &file) const {
     checkDestination(file);
     QDir folder(QFileInfo(file).absoluteDir().canonicalPath());
     QJsonArray layers;
+    int version = 1;
     for (auto &l : tracks) {
         QJsonArray clips, marks;
-        for (auto &c : l.clips)
-            clips.append(
-                QJsonObject{{"at", c.at},
-                            {"length", c.length},
-                            {"offset", c.offset},
-                            {"source_frames", c.source},
-                            {"path", c.file.isEmpty() ? QString("") : folder.relativeFilePath(c.file)},
-                            {"audio", c.sound},
-                            {"still", c.still},
-                            {"freeze", c.freeze}});
+        for (auto &c : l.clips) {
+            QJsonObject item{{"at", c.at}, {"length", c.length}, {"offset", c.offset},
+                             {"source_frames", c.source},
+                             {"path", c.file.isEmpty() ? QString("") : folder.relativeFilePath(c.file)},
+                             {"audio", c.sound}, {"still", c.still}, {"freeze", c.freeze}};
+            if (c.retimed()) {
+                version = 2;
+                item["speed_percent"] = c.speed;
+                item["source_phase"] = c.phase;
+                item["end_trim"] = c.tail;
+            }
+            clips.append(item);
+        }
         for (auto i = l.marks.begin(); i != l.marks.end(); ++i)
             marks.append(QJsonObject{{"frame", i.key()}, {"name", i.value()}});
         layers.append(QJsonObject{{"kind", l.kind},
@@ -266,7 +322,7 @@ void Project::save(const QString &file) const {
                                   {"strength", l.strength},
                                   {"bookmarks", marks}});
     }
-    auto bytes = QJsonDocument(QJsonObject{{"version", 1},
+    auto bytes = QJsonDocument(QJsonObject{{"version", version},
                                            {"fps", fps},
                                            {"layers", layers},
                                            {"crop", rectJson(crop)},
@@ -281,7 +337,8 @@ Project Project::load(const QString &file) {
     QFile f(file);
     require(f.open(QFile::ReadOnly) && f.size() < 32 * 1024 * 1024, "Cannot read this project.");
     auto json = QJsonDocument::fromJson(f.readAll()).object();
-    require(json["version"].toInt() == 1 && json["fps"].toInt() == fps && json["layers"].isArray(),
+    int version = json["version"].toInt();
+    require((version == 1 || version == 2) && json["fps"].toInt() == fps && json["layers"].isArray(),
             "Expected a 30 fps .cutfield project.");
     Project p;
     p.size = {json["width"].toInt(), json["height"].toInt()};
@@ -312,6 +369,12 @@ Project Project::load(const QString &file) {
             l.clips.append(Clip{o["at"].toInt(-1), o["length"].toInt(), o["offset"].toInt(),
                                 o["source_frames"].toInt(), path, o["audio"].toBool(), o["still"].toBool(),
                                 o["freeze"].toBool()});
+            if (version == 2 && o.contains("speed_percent")) {
+                auto &clip = l.clips.last();
+                clip.speed = o["speed_percent"].toInt(-1);
+                clip.phase = o["source_phase"].toInt(-1);
+                clip.tail = o["end_trim"].toInt(-1);
+            }
         }
         if (l.kind == "main" && l.name == "Main" && l.clips.isEmpty() && l.marks.isEmpty() && l.enabled &&
             !l.locked && l.rect == canvas && l.volume == 100 && l.opacity == 100 && l.strength == 55)

@@ -36,7 +36,7 @@ public:
     Editor *e;
     static constexpr int head = 203, ruler = 28, heightPer = 40;
     int zoom = 1, anchor = -1, source = -1, clip = -1, drop = -1, at = -1, delta = 0;
-    bool moving = false, scrub = false, validDrop = false;
+    bool moving = false, scrub = false, validDrop = false, single = false;
     int proposed = -1;
     QPoint pressPoint;
     void resetDrag();
@@ -77,7 +77,7 @@ public:
     void updateZoomControls();
     QPushButton *play, *moveMode, *exportBtn, *lockBtn, *visibleBtn, *deleteBtn, *duplicateBtn, *keepBtn,
         *splitBtn;
-    QPushButton *drawBtn, *detachBtn, *timingBtn, *hideMask, *showMask, *applyLayer;
+    QPushButton *drawBtn, *detachBtn, *timingBtn, *speedBtn, *hideMask, *showMask, *applyLayer;
     QFormLayout *layerForm;
     QSpinBox *first, *last, *outputW, *outputH, *opacity, *gain, *strength;
     QCheckBox *only, *matchCrop;
@@ -103,8 +103,10 @@ public:
     void selectRange(int start, int end, int frame);
     void step(int by, bool extend = false);
     void updateActions();
+    void speedMenu(QMenu *menu, int index);
+    void changeSpeed(int index, int percent);
     void changeTiming(int index);
-    void moveClip(int row, int clip, int dest, int frame, bool drag = false);
+    void moveClip(int row, int clip, int dest, int frame, bool drag = false, bool single = false);
     void choose(int row);
     void tool(QString mode);
     void rectangle(QRect area);

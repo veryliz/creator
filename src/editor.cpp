@@ -106,7 +106,7 @@ Editor::Editor() {
         box->setContentsMargins(26, 24, 26, 24);
         box->setSpacing(16);
         box->addWidget(logo());
-        box->addWidget(label("Creator video editor   ·   0.1.2", "heading"));
+        box->addWidget(label("Creator video editor   ·   0.1.3", "heading"));
         box->addWidget(label("Developed by Emrah Gozcu"));
         auto site = new QLabel("<a style='color:#83bafe' href='https://status402.io/'>status402.io</a>");
         site->setOpenExternalLinks(true);
@@ -163,10 +163,21 @@ Editor::Editor() {
                      }));
     panel->addWidget(drawBtn = button("Move or resize area", [this] { tool("layer"); }));
     panel->addWidget(detachBtn = button("Detach track audio", [this] { edit("detach"); }));
-    panel->addWidget(timingBtn = button("Edit clip timing…", [this] {
-                         if (layer())
-                             changeTiming(layer()->index(pos));
-                     }));
+    timingBtn = button("Clip timing…", [this] {
+        if (layer())
+            changeTiming(layer()->index(pos));
+    });
+    speedBtn = button("Speed");
+    speedBtn->setToolTip("Change this clip's speed. Later clips on this track shift with it.");
+    auto speeds = new QMenu(speedBtn);
+    speedBtn->setMenu(speeds);
+    connect(speeds, &QMenu::aboutToShow, this, [this, speeds] {
+        stop();
+        speeds->clear();
+        if (layer())
+            speedMenu(speeds, layer()->index(pos));
+    });
+    panel->addLayout(row({timingBtn, speedBtn}));
     panel->addLayout(row({showMask = button("Show in range", [this] { edit("show"); }),
                           hideMask = button("Hide in range", [this] { edit("hide"); })}));
     panel->addStretch();
@@ -258,10 +269,11 @@ Editor::Editor() {
     });
     moveMode = button("Move clip  M");
     moveMode->setCheckable(true);
+    moveMode->setToolTip("Move a clip and all later clips on its track. Shift-drag to move one clip.");
     connect(moveMode, &QPushButton::toggled, this, [this](bool on) {
         timeline->moving = on;
         timeline->resetDrag();
-        info(on ? "Click to select a clip or drag to move it."
+        info(on ? "Drag to move this clip and later clips on its track. Shift-drag to move just one."
                 : "Double-click a clip to select it or drag to select frames.");
     });
     auto bookmarkBtn = button("Bookmarks");
@@ -385,6 +397,9 @@ void Editor::updateActions() {
     bool canEdit = l && !l->locked;
     splitBtn->setEnabled(canEdit && i >= 0 && l->clips.at(i).at < pos);
     timingBtn->setEnabled(canEdit && i >= 0);
+    const bool variable = i >= 0 && l->clips.at(i).canSpeed();
+    speedBtn->setEnabled(canEdit && variable);
+    speedBtn->setText(variable ? "Speed  " + l->clips.at(i).speedLabel() + " ▾" : "Speed");
     bool selectedClips = false;
     bool range = hasSelection && project.length() > 0;
     if (range)
@@ -854,6 +869,8 @@ void Editor::layerMenu(QPoint global, int frame) {
                 auto c = layer()->clips.at(i);
                 selectRange(c.at, c.end(), c.at);
             });
+            if (l->clips.at(i).canSpeed())
+                speedMenu(menu.addMenu("Clip speed"), i);
             menu.addAction("Edit clip timing…", this, [this, i] { changeTiming(i); });
             menu.addAction("Split here", this, [this, frame] {
                 seek(frame);
@@ -861,8 +878,8 @@ void Editor::layerMenu(QPoint global, int frame) {
             });
             menu.addAction("Move clip to frame…", this, [this, i] {
                 bool ok = false;
-                int n = QInputDialog::getInt(this, "Move clip", "Start frame", layer()->clips[i].at, 0,
-                                             limit - 1, 1, &ok);
+                int n = QInputDialog::getInt(this, "Move clip", "Start frame (later clips follow)",
+                                             layer()->clips.at(i).at, 0, limit - 1, 1, &ok);
                 if (ok)
                     moveClip(active, i, active, n);
             });
@@ -1154,12 +1171,52 @@ void Editor::exportMP4() {
         QMessageBox::warning(this, "Export failed", error);
 }
 
-void Editor::moveClip(int row, int clip, int dest, int frame, bool drag) {
+void Editor::moveClip(int row, int clip, int dest, int frame, bool drag, bool single) {
     int actual = -1;
-    if (commit([&](Project &p) { actual = p.move(row, clip, dest, frame, drag); }, dest)) {
+    if (commit([&](Project &p) { actual = p.move(row, clip, dest, frame, drag, single); }, dest)) {
+        const int count = row == dest && !single ? int(project.tracks.at(row).clips.size()) - clip : 1;
         seek(actual);
         scroll->ensureVisible(timeline->xFor(pos), timeline->yFor(active) + 20);
-        info(QString("Clip moved to frame %1.").arg(pos));
+        info(count == 1 ? QString("Clip moved to frame %1.").arg(pos)
+                        : QString("Moved %1 clips starting at frame %2.").arg(count).arg(pos));
+    }
+}
+void Editor::speedMenu(QMenu *menu, int index) {
+    auto l = layer();
+    if (!l || l->locked || index < 0 || index >= l->clips.size() || !l->clips.at(index).canSpeed())
+        return;
+    const auto &clip = l->clips.at(index);
+    QList<int> choices{100, 125, 150, 175, 200, 250, 300, 400, 600, 800};
+    if (!choices.contains(clip.speed)) {
+        choices.append(clip.speed);
+        std::sort(choices.begin(), choices.end());
+    }
+    for (int rate : choices) {
+        const int frames = (clip.sourceTicks() + rate - 1) / rate;
+        auto text = QString("%1×%2\t%3 s").arg(rate / 100.).arg(rate == 100 ? "  Normal" : "")
+                        .arg(frames / double(fps), 0, 'f', 2);
+        auto action = menu->addAction(text, this, [this, index, rate] { changeSpeed(index, rate); });
+        action->setCheckable(true);
+        action->setChecked(rate == clip.speed);
+    }
+    menu->addSeparator();
+    menu->addAction("Custom speed…", this, [this, index, rate = clip.speed] {
+        bool ok = false;
+        int value = QInputDialog::getInt(this, "Clip speed", "Speed (%)  ·  100 is normal",
+                                         rate, 100, 800, 1, &ok);
+        if (ok)
+            changeSpeed(index, value);
+    });
+}
+void Editor::changeSpeed(int index, int percent) {
+    if (!layer() || index < 0 || index >= layer()->clips.size() || layer()->clips.at(index).speed == percent)
+        return;
+    if (commit([&](Project &p) { p.tracks[active].setSpeed(index, percent); }, active)) {
+        const auto piece = layer()->clips.at(index);
+        selectRange(piece.at, piece.end(), piece.at);
+        scroll->ensureVisible(timeline->xFor(pos), timeline->yFor(active) + 20);
+        info(QString("Clip speed %1  ·  %2 frames  ·  %3 s").arg(piece.speedLabel()).arg(piece.length)
+                 .arg(piece.length / double(fps), 0, 'f', 2));
     }
 }
 void Editor::changeTiming(int index) {
@@ -1183,10 +1240,13 @@ void Editor::changeTiming(int index) {
     box->addWidget(label(trimmed ? QString("%1 source frames  ·  30 fps").arg(c.source)
                                  : "Timing in frames  ·  30 fps",
                          "muted"));
+    start->setToolTip("Changing the start moves all later clips on this track by the same amount.");
     form->addRow("Timeline start", start);
     form->addRow("Source start", offset);
     form->setRowVisible(offset, trimmed);
     form->addRow("Duration", duration);
+    if (trimmed)
+        form->addRow("Clip speed", label(c.speedLabel(), "tag"));
     box->addLayout(form);
     auto error = label("", "tag");
     error->setWordWrap(true);
@@ -1198,10 +1258,9 @@ void Editor::changeTiming(int index) {
                                 int frame = start->value();
                                 if (commit([&](Project &p) {
                                         auto &l = p.tracks[active];
-                                        if (l.kind == "blur")
-                                            require(frame + duration->value() <= p.length(),
-                                                    "Blur must fit inside the movie.");
                                         l.retime(index, frame, offset->value(), duration->value());
+                                        if (l.kind == "blur")
+                                            require(l.end() <= p.length(), "Blur must fit inside the movie.");
                                     })) {
                                     seek(frame);
                                     d.accept();
