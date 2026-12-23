@@ -1,0 +1,27 @@
+name: Build Creator for Windows
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: true
+      - name: Compile and test portable x64 package
+        shell: msys2 {0}
+        run: |
+          set -e
+          bash tools/windows-deps.sh
+          make windows JOBS=3
+      - uses: actions/upload-artifact@v7
+        with:
+          path: build-windows/Creator-windows-x64.zip
+          if-no-files-found: error
+          archive: false

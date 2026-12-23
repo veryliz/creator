@@ -1,0 +1,165 @@
+{
+  "layers": [
+    {
+      "name": "Main",
+      "kind": "main",
+      "clips": [
+        {
+          "at": 0,
+          "length": 180,
+          "path": "Lake.mp4",
+          "offset": 0,
+          "audio": true,
+          "still": false,
+          "freeze": false,
+          "source_frames": 180
+        },
+        {
+          "at": 180,
+          "length": 180,
+          "path": "Ridge.mp4",
+          "offset": 0,
+          "audio": true,
+          "still": false,
+          "freeze": false,
+          "source_frames": 180
+        }
+      ],
+      "rect": [
+        0,
+        0,
+        1920,
+        1080
+      ],
+      "enabled": true,
+      "volume": 100,
+      "opacity": 100,
+      "strength": 55
+    },
+    {
+      "name": "Balloon",
+      "kind": "video",
+      "clips": [
+        {
+          "at": 60,
+          "length": 180,
+          "path": "Balloon.mp4",
+          "offset": 0,
+          "audio": false,
+          "still": false,
+          "freeze": false,
+          "source_frames": 180
+        }
+      ],
+      "rect": [
+        1210,
+        660,
+        630,
+        354
+      ],
+      "enabled": true,
+      "volume": 0,
+      "opacity": 100,
+      "strength": 55
+    },
+    {
+      "name": "Summit",
+      "kind": "video",
+      "clips": [
+        {
+          "at": 0,
+          "length": 360,
+          "path": "Summit.png",
+          "offset": 0,
+          "audio": false,
+          "still": true,
+          "freeze": false,
+          "source_frames": 0
+        }
+      ],
+      "rect": [
+        76,
+        48,
+        476,
+        90
+      ],
+      "enabled": true,
+      "volume": 100,
+      "opacity": 100,
+      "strength": 55
+    },
+    {
+      "name": "Blur 1",
+      "kind": "blur",
+      "clips": [
+        {
+          "at": 60,
+          "length": 60,
+          "path": "",
+          "offset": 0,
+          "audio": false,
+          "still": false,
+          "freeze": false,
+          "source_frames": 0
+        },
+        {
+          "at": 150,
+          "length": 30,
+          "path": "",
+          "offset": 0,
+          "audio": false,
+          "still": false,
+          "freeze": false,
+          "source_frames": 0
+        }
+      ],
+      "rect": [
+        350,
+        760,
+        580,
+        200
+      ],
+      "enabled": true,
+      "volume": 100,
+      "opacity": 100,
+      "strength": 52
+    },
+    {
+      "name": "Theme",
+      "kind": "audio",
+      "clips": [
+        {
+          "at": 0,
+          "length": 360,
+          "path": "Theme.wav",
+          "offset": 0,
+          "audio": true,
+          "still": false,
+          "freeze": false,
+          "source_frames": 360
+        }
+      ],
+      "rect": [
+        0,
+        0,
+        1920,
+        1080
+      ],
+      "enabled": true,
+      "volume": 75,
+      "opacity": 100,
+      "strength": 55
+    }
+  ],
+  "width": 1920,
+  "height": 1080,
+  "crop": [
+    0,
+    0,
+    1920,
+    1080
+  ],
+  "fit": "fit",
+  "version": 1,
+  "fps": 30
+}

@@ -1,0 +1,98 @@
+# Creator
+
+A C++20 video editor for Apple silicon with an experimental Windows x64 build. The app includes Qt 6, MLT 7, SDL2, OpenSSL and FFmpeg. It runs locally without a Python environment. The existing Python editor and Certificate Creator can stay installed.
+
+![Five-layer edit in Creator](tests/preview.png)
+
+## Mac Make targets
+
+Run these commands from the project root. The local Mac setup includes Qt, MLT, CMake, Ninja and FFmpeg in the ignored `.sdk` directory. It also uses Homebrew SDL2, OpenSSL 3, the FFmpeg libraries and the macOS command line tools.
+
+| Command | Result |
+| --- | --- |
+| `make` or `make build` | Compile the development app in `build/Creator.app` |
+| `make run` | Build and launch the development app |
+| `make test` | Run both CTest suites |
+| `make package` | Build, sign and test the standalone `build/dist/Creator.app` and create `build/Creator-mac-arm64.zip` |
+| `make clean` | Clean compiled objects while preserving the SDK and packaged app |
+
+Both Mac builds include FFmpeg next to the Creator executable. Running `make` restores the encoder in an existing development build. Use the standalone app to run without the development SDK. Override QTROOT, MLTROOT and FFMPEG_BIN when using an external SDK.
+
+## Try a first edit
+
+1. Open **Creator.app**. For a clean copy, extract **Creator-mac-arm64.zip** in a local folder outside cloud sync. This development build has an ad hoc signature and has not been notarized.
+2. Open **☰ → Open project** and choose [Alpine journal.cutfield](tests/fixture/Alpine%20journal.cutfield). The five tracks contain two adjoining movies, a video overlay, a transparent logo, a timed blur and a soundtrack. Use **Save as** to keep the example intact.
+3. Press **Space** to play. At two seconds the balloon overlay appears. The blur disappears at four seconds and returns at five. Click a track, then use **←** or **→** to step through individual frames.
+4. For a ten-second clip, enter **0** in **First** and **299** in **Last**. Both ends count. Check **Output → Export selected frames only** and choose **Export MP4**. This exports the visible composition and audible mix across all layers.
+5. Save an editable project from the menu. A project holds references to its media. Keep those files accessible, ideally in the same folder tree as the project.
+
+## Editing controls
+
+| To do this | Use this control |
+| --- | --- |
+| Import movies, stills or sound | **Append → Import**, click the empty preview, or drop files on the window. Each file gets a new track. Pictures follow the last picture. Audio begins at the playhead. |
+| Create an empty track | **Append → Blank Video Layer** or **Blank Audio Layer**. New projects start with no tracks. |
+| Select frames | Click or drag within the starting track. Shift with an arrow extends the range. Drag on the ruler to scrub. Escape clears a selection. |
+| Cut or hold a frame | **S** splits at the playhead. **D** clears selected frames and leaves a gap. **Duplicate** on a single frame adds a silent hold. **Keep only** shifts the retained segment to frame zero. |
+| Edit several layers | Select a range, then change **This track** to **All unlocked**. Delete, Duplicate and Keep only follow that choice. A new drag returns to one track. |
+| Reorder or transfer a clip | Enable **Move clip** or hold Option or Alt while dragging. Move between compatible tracks. Drag past half a touching neighbor to swap. Right-click for exact timing, **Move to track** and **Close gap**. |
+| Separate the soundtrack | Right-click a clip or track and choose the detach command. Edit the new audio track independently. The original media stays intact. |
+| Position an overlay | **Overlay** adds a movie at the playhead or a still over the selected range. Movies start muted. Adjust the audio level to restore sound. In **Layer → Move or resize area**, drag inside, drag a corner or Shift-drag a new box. |
+| Make blur intermittent | Highlight a range and choose **Blur area**. Draw the rectangle. On that blur layer, select another interval and choose **Show in range** or **Hide in range**. Without a selection a new blur runs from the playhead to the end. |
+| Frame the output | Draw a **Crop** box or use **Output** for presets and even dimensions. Choose **Fit** for padding or **Fill** for trimmed edges. Clear **Use crop size for output** to keep the chosen pixel dimensions. |
+| Protect a layer | Click its padlock. The colored dot controls visibility and sound. Both settings persist in the project. |
+| Navigate a cut | **M** adds a named track bookmark. Click a flag or open **Bookmarks**. The lower toolbar provides zoom, Undo and Redo. |
+
+## Registration
+
+Exports of up to 300 frames at 30 fps are free, including a range inside a longer project. Longer exports use the existing certificate system. The editor reads prior status402.io and Cutfield registrations without rewriting them. New activations are stored in the native app's own local data directory.
+
+For a new registration, use the existing Python Certificate Creator. In the native app, choose **☰ → Registration**, select the issued .cutkey and enter the matching email. The five-day window applies to first use. Once activated, the local registration continues to work after the certificate expires. Deleting that record or moving computers may require a new certificate. The source contains the public issuer certificate only.
+
+## Build and test
+
+CMake 3.22 or newer, C++20, Qt 6.5 or newer with Widgets and Concurrent, MLT 7 with MLT++ and the core and avformat modules, SDL2 and OpenSSL 3 are required. On macOS, CMake finds FFmpeg in `.sdk/bin` or on PATH and copies it into the app. To select another executable with libx264 and AAC, configure with `-DFFMPEG_BIN=/absolute/path/to/ffmpeg`. Set CMAKE_PREFIX_PATH to your SDK prefixes. The Mac package uses Qt 6.10.3, MLT 7.42.0 and SDL 2.32.10.
+
+```sh
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake --build build --parallel 5
+ctest --test-dir build --output-on-failure
+```
+
+The CTest suites cover model operations, offscreen UI gestures, playback with a dummy audio device, project compatibility, rendering and export policy. The integration suite uses the media in tests/fixture. It tests the free or registered branch according to the profile running it.
+
+### Package on an Apple silicon Mac
+
+Set QTROOT to the Qt macos SDK directory, MLTROOT to the MLT installation prefix and FFMPEG_BIN to a standalone arm64 FFmpeg executable. The packaging helper expects the Homebrew SDL2 and OpenSSL 3 prefixes, Ninja, Python 3 and the macOS command line tools.
+
+```sh
+make package
+```
+
+The helper assembles and signs a standalone app in build/dist, verifies its nested binaries, runs an integration pass and writes the ZIP into the build directory. macOS file providers can add Finder metadata to unpacked apps. For strict signature verification, extract the ZIP in a local unsynced folder.
+
+### Build a portable Windows x64 ZIP
+
+From a Mac, you can use the included manual GitHub Actions workflow. Put the project in a private GitHub repository with `.github/workflows/windows.yml` on its default branch. Select **Actions → Build Creator for Windows → Run workflow**. Download **Creator-windows-x64.zip** from the successful run. The job runs on Windows and uploads the ZIP as a workflow artifact. It does not publish a release.
+
+To build locally on a Windows x64 machine, install [MSYS2](https://www.msys2.org/) and open **MSYS2 UCRT64**. Run `pacman -Syu`. If asked to close the shell, reopen UCRT64 and repeat the update. For a project extracted to `C:\Projects\creator`, run the following in UCRT64.
+
+```sh
+cd /c/Projects/creator
+bash tools/windows-deps.sh
+make windows
+```
+
+The helper installs the build dependencies into MSYS2. For subsequent builds, run `make windows` again. Use `make windows JOBS=2` on a low-memory machine. In UCRT64, `make build`, `make test`, `make run` and `make package` also target Windows.
+
+The packager collects Qt plugins, MLT modules and data, SDL, FFmpeg, OpenSSL and transitive DLLs. It extracts the ZIP into a fresh directory and runs the editor integration tests with offscreen Qt, dummy audio and a Windows-only search path. It checks the resulting MP4 by decoding both streams with the bundled FFmpeg. Only a passing build replaces `build-windows/Creator-windows-x64.zip`.
+
+Distribute the whole ZIP. Users extract the entire Creator folder and launch **Creator.exe**. The portable build is unsigned. Before public release, test it on a clean Windows machine with real audio and review the dependency licenses.
+
+## Implementation and limits
+
+- The project format is version 1 JSON at 30 fps. The timeline uses half-open ranges internally. Video and audio establish movie length. A blur cannot extend it.
+- MLT playlists decode and seek each track. The C++ compositor draws the layers and rectangular blur, and mixes 48 kHz stereo PCM. The preview buffers up to four frames. The exporter sends the same composition to FFmpeg for H.264 video and AAC audio, checks frame count, dimensions and audio, then commits the output.
+- The working canvas is 1920 × 1080 SDR. Larger output sizes upscale that canvas. A small preview and the final render can differ. Check time-critical edits on variable-rate footage and inspect blur coverage before sharing sensitive video.
+- There is no autosave, automatic media relinking, proxy generation or motion tracking. Save often. Test on copies of important projects. Hardware audio output, long projects, Windows deployment and public release packaging still need validation.
+- The licenses folder collects notices from the local build dependencies. Review the full dependency set and distribution requirements before a public release.

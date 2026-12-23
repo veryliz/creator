@@ -1,0 +1,9 @@
+<component name="libraryTable">
+  <library name="Creator-mac-arm64">
+    <CLASSES>
+      <root url="jar://$PROJECT_DIR$/build/Creator-mac-arm64.zip!/" />
+    </CLASSES>
+    <JAVADOC />
+    <SOURCES />
+  </library>
+</component>

@@ -1,0 +1,12 @@
+/build*/
+/out/
+.DS_Store
+*.user
+*.cutkey
+*.app/
+native-test-output.mp4
+native-roundtrip.cutfield
+native-window.png
+native-empty.png
+/.sdk/
+__pycache__/
