@@ -31,7 +31,7 @@ windows:
 SDK := $(CURDIR)/.sdk
 QTROOT ?= $(SDK)/qt
 MLTROOT ?= $(SDK)/mlt
-FFMPEG_BIN ?= $(SDK)/bin/ffmpeg
+FFMPEG_BIN ?= /opt/homebrew/opt/ffmpeg/bin/ffmpeg
 export PATH := $(SDK)/cmake/bin:$(SDK)/bin:$(PATH)
 export CMAKE_PREFIX_PATH := $(QTROOT):$(MLTROOT):/opt/homebrew/opt/sdl2:/opt/homebrew/opt/openssl@3:$(CMAKE_PREFIX_PATH)
 ifneq ($(wildcard $(MLTROOT)/lib/mlt),)

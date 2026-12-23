@@ -54,13 +54,6 @@ if [[ ! -x $SDK/bin/ninja ]]; then
     mv "$WORK/ninja/ninja-1.13.2.data/scripts/ninja" "$SDK/bin/ninja"
 fi
 
-# Creator bundles this standalone FFmpeg. MLT uses the Homebrew FFmpeg libraries.
-if [[ ! -x $SDK/bin/ffmpeg ]]; then
-    wheel imageio-ffmpeg 0.8.2 113f7c0b6ea4bbc67005ddb0d8b63ed27a35b01c13c79ea9c459442f627aa4f3
-    chmod +x "$WORK/imageio-ffmpeg/imageio_ffmpeg/binaries/ffmpeg-macos-aarch64-v9.0"
-    mv "$WORK/imageio-ffmpeg/imageio_ffmpeg/binaries/ffmpeg-macos-aarch64-v9.0" "$SDK/bin/ffmpeg"
-fi
-
 if [[ ! -x $SDK/qt/bin/qmake ]]; then
     echo "Downloading Qt $QT_VERSION"
     "${PIP[@]}" install "aqtinstall==$AQT_VERSION"

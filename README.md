@@ -1,5 +1,7 @@
 # Creator
 
+> **Remove the export limit:** exports of up to 30 seconds are free. Register at [platform.status402.io](https://platform.status402.io) to export longer videos. When you add $5 of credit, you get another $5, so you can try HappyWan to create videos and photos.
+
 A C++20 video editor for Apple silicon with an experimental Windows x64 build. The app includes Qt 6, MLT 7, SDL2, OpenSSL and FFmpeg. It runs locally without a Python environment. The existing Python editor and Certificate Creator can stay installed.
 
 ![Five-layer edit in Creator](tests/preview.png)
@@ -13,16 +15,15 @@ bash tools/mac-deps.sh
 make
 ```
 
-The script installs any missing Homebrew packages (FFmpeg, OpenSSL 3, SDL2 and pkgconf) without upgrading the ones you have. It then fills the ignored `.sdk` directory, which takes about 400 MB:
+The script installs any missing Homebrew packages (FFmpeg, OpenSSL 3, SDL2 and pkgconf) without upgrading the ones you have. It then fills the ignored `.sdk` directory, which takes about 350 MB:
 
 | Location | Contents | Source |
 | --- | --- | --- |
 | `.sdk/qt` | Qt 6.10.3 (qtbase) | Qt download servers, through aqtinstall |
 | `.sdk/mlt` | MLT 7.42.0, core and avformat modules | Compiled from the official source release |
 | `.sdk/cmake`, `.sdk/bin/ninja` | CMake 4.5.1 and Ninja 1.13.2 | PyPI |
-| `.sdk/bin/ffmpeg` | Standalone FFmpeg 9.0 bundled with the app | The imageio-ffmpeg 0.8.2 package on PyPI |
 
-Running the script again keeps components that are already there. To reinstall one, delete its folder or file first. MLT is linked to the Homebrew FFmpeg libraries, so if a Homebrew upgrade moves FFmpeg to a new major version, delete `.sdk/mlt` and run the script again.
+Running the script again keeps components that are already there. To reinstall one, delete its folder or file first. MLT is linked to the Homebrew FFmpeg libraries, and the app includes the Homebrew `ffmpeg` program, so if a Homebrew upgrade moves FFmpeg to a new major version, delete `.sdk/mlt` and run the script again.
 
 ## Mac Make targets
 
@@ -67,11 +68,11 @@ Both Mac builds include FFmpeg next to the Creator executable. Running `make` re
 
 Exports of up to 30 seconds (900 frames at 30 fps) are free, including a selected range inside a longer project. Longer exports use the existing certificate system. The editor reads prior status402.io and Cutfield registrations without rewriting them. New activations are stored in the native app's own local data directory.
 
-For a new registration, use the existing Python Certificate Creator. In the native app, choose **☰ → Registration**, select the issued .cutkey and enter the matching email. The five-day window applies to first use. Once activated, the local registration continues to work after the certificate expires. Deleting that record or moving computers may require a new certificate. The source contains the public issuer certificate only.
+For a new registration, sign up at [platform.status402.io](https://platform.status402.io). In the app, choose **☰ → Registration**, select the issued .cutkey and enter the matching email. The five-day window applies to first use. Once activated, the local registration continues to work after the certificate expires. Deleting that record or moving computers may require a new certificate. The source contains the public issuer certificate only.
 
 ## Build and test
 
-CMake 3.22 or newer, C++20, Qt 6.5 or newer with Widgets and Concurrent, MLT 7 with MLT++ and the core and avformat modules, SDL2 and OpenSSL 3 are required. On macOS, CMake finds FFmpeg in `.sdk/bin` or on PATH and copies it into the app. To select another executable with libx264 and AAC, configure with `-DFFMPEG_BIN=/absolute/path/to/ffmpeg`. Set CMAKE_PREFIX_PATH to your SDK prefixes. The Mac package uses Qt 6.10.3, MLT 7.42.0 and SDL 2.32.10.
+CMake 3.22 or newer, C++20, Qt 6.5 or newer with Widgets and Concurrent, MLT 7 with MLT++ and the core and avformat modules, SDL2 and OpenSSL 3 are required. On macOS, CMake finds the Homebrew FFmpeg or one on PATH and copies it into the app. To select another executable with libx264 and AAC, configure with `-DFFMPEG_BIN=/absolute/path/to/ffmpeg`. Set CMAKE_PREFIX_PATH to your SDK prefixes. The Mac package uses Qt 6.10.3, MLT 7.42.0 and SDL 2.32.10.
 
 ```sh
 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
@@ -83,7 +84,7 @@ The CTest suites cover model operations, offscreen UI gestures, playback with a 
 
 ### Package on an Apple silicon Mac
 
-Complete the [first-time Mac setup](#first-time-mac-setup). To use external SDKs instead, set QTROOT to the Qt macos SDK directory, MLTROOT to the MLT installation prefix and FFMPEG_BIN to a standalone arm64 FFmpeg executable. The packaging helper expects the Homebrew SDL2 and OpenSSL 3 prefixes, Ninja, Python 3 and the macOS command line tools.
+Complete the [first-time Mac setup](#first-time-mac-setup). To use external SDKs instead, set QTROOT to the Qt macos SDK directory, MLTROOT to the MLT installation prefix and FFMPEG_BIN to an arm64 FFmpeg executable. Notices are collected only for Homebrew libraries, so add those of any other build yourself. The packaging helper expects the Homebrew SDL2 and OpenSSL 3 prefixes, Ninja, Python 3 and the macOS command line tools.
 
 ```sh
 make package
@@ -123,7 +124,7 @@ Distribute the whole ZIP. Users extract the entire Creator folder and launch **C
 
 ## License
 
-Copyright (C) 2026 the Creator authors.
+Copyright (C) 2026 Emrah Gozcu.
 
 Creator is free software. You can redistribute it and modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License or, at your option, any later version. It comes without any warranty. See [LICENSE](LICENSE) for the full terms.
 

@@ -26,6 +26,7 @@ def binary(src,dest):
     if "Cellar" in src.resolve().parts:
         kegs.add(Path(*src.resolve().parts[:6]))
     dest.parent.mkdir(parents=True,exist_ok=True)
+    dest.unlink(missing_ok=True) # Homebrew files are read-only.
     if len(run('lipo','-archs',src).split())>1:
         run('lipo',src,'-thin','arm64','-output',dest)
     else:
@@ -73,6 +74,8 @@ for path in binaries:
     for rpath in re.findall(r'cmd LC_RPATH\s+cmdsize \d+\s+path (.*?) \(offset',run('otool','-l',path)):
         if rpath.startswith('/'):edits.extend(['-delete_rpath',rpath])
     if path.parent==frameworks:edits.extend(['-id','@rpath/'+path.name])
+    # The encoder runs as its own process, so it needs its own path to the bundled libraries.
+    if path.name=='ffmpeg':edits.extend(['-add_rpath','@executable_path/../Frameworks'])
     if edits:
         run('install_name_tool',*edits,path)
 # Record what is bundled, with its license files and the source it was built from.
@@ -94,7 +97,8 @@ for keg in sorted(kegs):
     for f in files+[formula]:
         (shutil.copytree if f.is_dir() else shutil.copyfile)(f,folder/f.name)
     entries.append(f"{name} {version} (Homebrew; source and build steps are in {name}/{formula.name})\n  "+re.search(r'^  url "(.*?)"',formula.read_text(),re.M)[1])
-entries.append('Standalone FFmpeg encoder, Contents/MacOS/ffmpeg (GPL)\n  '+'\n  '.join(run(args.ffmpeg,'-version').splitlines()[:3]))
+if 'Cellar' not in args.ffmpeg.resolve().parts:
+    print('Warning: add the notices and source of',args.ffmpeg,'yourself. It is not from Homebrew.')
 (notices/'THIRD-PARTY.txt').write_text('Third-party software in this package\n\n'+'\n\n'.join(entries)+'\n')
 run('xattr','-cr',bundle)
 for path in binaries:

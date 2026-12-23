@@ -19,7 +19,7 @@ set_target_properties(editor PROPERTIES OUTPUT_NAME "${APP}" MACOSX_BUNDLE_BUNDL
   MACOSX_BUNDLE_ICON_FILE icon.icns)
 if(APPLE)
   # Finder launches don't inherit the terminal's Homebrew or SDK search path.
-  find_program(FFMPEG_BIN NAMES ffmpeg HINTS "${PROJECT_SOURCE_DIR}/.sdk/bin" REQUIRED)
+  find_program(FFMPEG_BIN NAMES ffmpeg HINTS /opt/homebrew/opt/ffmpeg/bin REQUIRED)
   if(NOT EXISTS "${FFMPEG_BIN}" OR IS_DIRECTORY "${FFMPEG_BIN}")
     message(FATAL_ERROR "Set FFMPEG_BIN to the FFmpeg executable. Missing: ${FFMPEG_BIN}")
   endif()
