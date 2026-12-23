@@ -73,10 +73,12 @@ def verify(archive, directory):
     env = {k: v for k, v in os.environ.items()
            if not k.upper().startswith(("QT_", "MLT_", "SDL_", "FFMPEG_"))}
     env.update(PATH=os.pathsep.join(map(str, [windows / "System32", windows])),
-               QT_QPA_PLATFORM="offscreen", SDL_AUDIODRIVER="dummy")
+               QT_QPA_PLATFORM="offscreen", SDL_AUDIODRIVER="dummy", QT_FORCE_STDERR_LOGGING="1")
     fixture = ROOT / "tests/fixture/Alpine journal.cutfield"
     subprocess.run([app / "Creator.exe", "--self-test", "--fixture", "--project", fixture,
-                    "--save-test"], cwd=directory, env=env, check=True, timeout=240)
+                    "--save-test"], cwd=directory, env=env, check=True, timeout=240,
+                   # A windowed app has no output unless its handles are passed explicitly.
+                   stdout=sys.stdout, stderr=sys.stdout)
     # Decode both streams from the 30-second export with the bundled encoder.
     subprocess.run([app / "ffmpeg.exe", "-v", "error", "-xerror", "-i", "native-test-output.mp4",
                     "-map", "0:v:0", "-map", "0:a:0", "-f", "null", "-"],
