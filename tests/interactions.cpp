@@ -21,6 +21,59 @@ void gesture(QWidget *w, QPoint start, QPoint end) {
         QApplication::sendEvent(w, &ev);
     }
 }
+void timelineChecks(Editor &e) {
+    auto t = e.timeline;
+    t->setFocus();
+    auto key = [t](Qt::Key k) {
+        QKeyEvent press(QEvent::KeyPress, k, Qt::NoModifier);
+        QApplication::sendEvent(t, &press);
+        QKeyEvent release(QEvent::KeyRelease, k, Qt::NoModifier);
+        QApplication::sendEvent(t, &release);
+    };
+    auto point = [t](int row, int frame) { return QPoint(t->xFor(frame), t->yFor(row) + 18); };
+    auto click = [&](int row, int frame, bool twice = false) {
+        QPointF p = point(row, frame);
+        for (auto type : {QEvent::MouseButtonPress, QEvent::MouseButtonRelease,
+                          QEvent::MouseButtonDblClick, QEvent::MouseButtonRelease}) {
+            QMouseEvent ev(type, p, p, Qt::LeftButton,
+                           type == QEvent::MouseButtonRelease ? Qt::NoButton : Qt::LeftButton,
+                           Qt::NoModifier);
+            QApplication::sendEvent(t, &ev);
+            if (!twice && type == QEvent::MouseButtonRelease)
+                break;
+        }
+    };
+    click(0, 61);
+    require(e.hasSelection && e.a == 61 && e.b == 62, "Single click lost frame selection.");
+    e.edit("split");
+    e.seek(122);
+    e.edit("split");
+    click(0, 87, true);
+    require(e.hasSelection && e.a == 61 && e.b == 122 && e.pos == 87 && e.last->value() == 121,
+            "Double-click crossed a split.");
+    click(0, 122, true);
+    require(e.a == 122 && e.b == 180, "Split edge should select the piece on its right.");
+    click(0, 200, true);
+    require(e.a == 180 && e.b == 360, "Double-click did not select the whole adjoining clip.");
+    click(1, 15, true);
+    require(!e.hasSelection, "Double-click in a gap selected media.");
+    key(Qt::Key_M);
+    require(e.moveMode->isChecked() && t->moving, "M did not activate Move clip.");
+    click(0, 90);
+    require(e.active == 0 && e.hasSelection && e.a == 61 && e.b == 122,
+            "Move clip did not select just the clicked piece.");
+    gesture(t, point(1, 90), point(1, 120));
+    require(e.active == 1 && e.layer()->clips.first().at == 90, "Move clip drag lost its offset.");
+    key(Qt::Key_M);
+    require(!t->moving && !e.moveMode->isChecked(), "M did not exit Move clip.");
+    e.edit("lock");
+    click(1, 125, true);
+    require(!e.hasSelection, "Double-click selected a locked clip.");
+    key(Qt::Key_B);
+    require(e.hint->text() == "Select an unlocked track.", "B did not invoke the bookmark action.");
+    std::cout << "PASS clip selection, split boundaries, gaps, locks, move drag and M/B shortcuts."
+              << std::endl;
+}
 } // namespace
 void modelChecks() {
     Project p;
@@ -59,6 +112,7 @@ void modelChecks() {
               << std::endl;
 }
 void interactionChecks(Editor &e, const Project &fixture, const QStringList &args) {
+    timelineChecks(e);
     e.dirty = false;
     e.load({});
     require(!e.layer() && !e.project.length(), "New project is not empty.");

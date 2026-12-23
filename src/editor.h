@@ -28,6 +28,7 @@ public:
     int zoom = 1, anchor = -1, source = -1, clip = -1, drop = -1, at = -1, delta = 0;
     bool moving = false, scrub = false, validDrop = false;
     int proposed = -1;
+    QPoint pressPoint;
     void resetDrag();
     int bookmarkAt(int row, QPoint point) const;
     double scale() const;
@@ -35,6 +36,7 @@ public:
     int frameAt(int x) const;
     int trackAt(int y) const;
     int yFor(int track) const;
+    void mouseDoubleClickEvent(QMouseEvent *) override;
     void paintEvent(QPaintEvent *) override;
     void mousePressEvent(QMouseEvent *) override;
     void mouseMoveEvent(QMouseEvent *) override;

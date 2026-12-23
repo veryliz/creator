@@ -106,7 +106,7 @@ Editor::Editor() {
         box->setContentsMargins(26, 24, 26, 24);
         box->setSpacing(16);
         box->addWidget(logo());
-        box->addWidget(label("Creator video editor   ·   0.1.0", "heading"));
+        box->addWidget(label("Creator video editor   ·   0.1.1", "heading"));
         box->addWidget(label("Developed by Emrah Gozcu"));
         auto site = new QLabel("<a style='color:#83bafe' href='https://status402.io/'>status402.io</a>");
         site->setOpenExternalLinks(true);
@@ -242,18 +242,21 @@ Editor::Editor() {
         updateActions();
         timeline->update();
     });
-    moveMode = button("Move clip");
+    moveMode = button("Move clip  M");
     moveMode->setCheckable(true);
     connect(moveMode, &QPushButton::toggled, this, [this](bool on) {
         timeline->moving = on;
-        info(on ? "Drag clips to a matching track." : "Drag to select frames on one track.");
+        timeline->resetDrag();
+        info(on ? "Click to select a clip or drag to move it."
+                : "Double-click a clip to select it or drag to select frames.");
     });
     auto bookmarkBtn = button("Bookmarks");
+    bookmarkBtn->setToolTip("Add a bookmark at the playhead (B)");
     marks = new QMenu(bookmarkBtn);
     bookmarkBtn->setMenu(marks);
     connect(marks, &QMenu::aboutToShow, this, [this] {
         marks->clear();
-        marks->addAction("Add bookmark…", this, [this] { bookmark(pos); });
+        marks->addAction("Add bookmark…\tB", this, [this] { bookmark(pos); });
         for (int r = 0; r < project.tracks.size(); ++r) {
             auto &l = project.tracks[r];
             for (int f : l.marks.keys()) {
@@ -290,11 +293,13 @@ Editor::Editor() {
             if (!qobject_cast<QAbstractSpinBox *>(focus) && !qobject_cast<QLineEdit *>(focus))
                 fn();
         });
+        return sc;
     };
     key(Qt::Key_Space, [this] { togglePlay(); });
     key(Qt::Key_S, [this] { edit("split"); });
     key(Qt::Key_D, [this] { edit("delete"); });
-    key(Qt::Key_M, [this] { bookmark(pos); });
+    key(Qt::Key_B, [this] { bookmark(pos); })->setAutoRepeat(false);
+    key(Qt::Key_M, [this] { moveMode->toggle(); })->setAutoRepeat(false);
     key(Qt::Key_Left, [this] { step(-1); });
     key(Qt::Key_Right, [this] { step(1); });
     key(Qt::SHIFT | Qt::Key_Left, [this] { step(-1, true); });
@@ -314,7 +319,7 @@ Editor::Editor() {
     connect(&timer, &QTimer::timeout, this, &Editor::present);
     timer.setSingleShot(true);
     refresh();
-    info("Drag to select frames on a track. Right-click a clip for more actions.");
+    info("Drag to select frames or double-click to select a clip. Right-click for more actions.");
 }
 Editor::~Editor() {
     stop();

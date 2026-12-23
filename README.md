@@ -23,7 +23,7 @@ Use your remaining credit to create photos and videos with HappyWan. Ask **"Drea
 
 Download the ZIP for your system from the [latest release](https://github.com/veryliz/creator/releases/latest).
 
-**Mac** (Apple silicon, macOS 26 or newer): open the ZIP and move **Creator.app** to Applications. Version 0.1.0 is not notarized by Apple, so macOS blocks it the first time. To open it:
+**Mac** (Apple silicon, macOS 26 or newer): open the ZIP and move **Creator.app** to Applications. Version 0.1.1 is not notarized by Apple, so macOS blocks it the first time. To open it:
 
 1. Double-click **Creator.app** and dismiss the warning.
 2. Open **System Settings → Privacy & Security** and scroll down to **Security**.
@@ -84,16 +84,16 @@ Both Mac builds include FFmpeg next to the Creator executable. Running `make` re
 | --- | --- |
 | Import movies, stills or sound | **Append → Import**, click the empty preview, or drop files on the window. Each file gets a new track. Pictures follow the last picture. Audio begins at the playhead. |
 | Create an empty track | **Append → Blank Video Layer** or **Blank Audio Layer**. New projects start with no tracks. |
-| Select frames | Click or drag within the starting track. Shift with an arrow extends the range. Drag on the ruler to scrub. Escape clears a selection. |
+| Select frames | Click a frame or drag across a range. Double-click a clip to select it from start to end. After a split, only the clicked piece is selected. Shift with an arrow extends the range. Drag on the ruler to scrub. Escape clears a selection. |
 | Cut or hold a frame | **S** splits at the playhead. **D** clears selected frames and leaves a gap. **Duplicate** on a single frame adds a silent hold. **Keep only** shifts the retained segment to frame zero. |
 | Edit several layers | Select a range, then change **This track** to **All unlocked**. Delete, Duplicate and Keep only follow that choice. A new drag returns to one track. |
-| Reorder or transfer a clip | Enable **Move clip** or hold Option or Alt while dragging. Move between compatible tracks. Drag past half a touching neighbor to swap. Right-click for exact timing, **Move to track** and **Close gap**. |
+| Reorder or transfer a clip | Press **M** to toggle **Move clip**. In this mode, click once to select a piece or drag it to move it. You can also hold Option or Alt while dragging. Move between compatible tracks. Drag past half a touching neighbor to swap. Right-click for exact timing, **Move to track** and **Close gap**. |
 | Separate the soundtrack | Right-click a clip or track and choose the detach command. Edit the new audio track independently. The original media stays intact. |
 | Position an overlay | **Overlay** adds a movie at the playhead or a still over the selected range. Movies start muted. Adjust the audio level to restore sound. In **Layer → Move or resize area**, drag inside, drag a corner or Shift-drag a new box. |
 | Make blur intermittent | Highlight a range and choose **Blur area**. Draw the rectangle. On that blur layer, select another interval and choose **Show in range** or **Hide in range**. Without a selection a new blur runs from the playhead to the end. |
 | Frame the output | Draw a **Crop** box or use **Output** for presets and even dimensions. Choose **Fit** for padding or **Fill** for trimmed edges. Clear **Use crop size for output** to keep the chosen pixel dimensions. |
 | Protect a layer | Click its padlock. The colored dot controls visibility and sound. Both settings persist in the project. |
-| Navigate a cut | **M** adds a named track bookmark. Click a flag or open **Bookmarks**. The lower toolbar provides zoom, Undo and Redo. |
+| Navigate a cut | **B** adds a named track bookmark. Click a flag or open **Bookmarks**. The lower toolbar provides zoom, Undo and Redo. |
 
 ## Registration
 
@@ -158,6 +158,24 @@ The helper installs the build dependencies into MSYS2. For subsequent builds, ru
 The packager collects Qt plugins, MLT modules and data, SDL, FFmpeg, OpenSSL and transitive DLLs. It extracts the ZIP into a fresh directory and runs the editor integration tests with offscreen Qt, dummy audio and a Windows-only search path. It checks the resulting MP4 by decoding both streams with the bundled FFmpeg. Only a passing build replaces `build-windows/Creator-windows-x64.zip`.
 
 Distribute the whole ZIP. Users extract the entire Creator folder and launch **Creator.exe**. The portable build is unsigned. Before public release, test it on a clean Windows machine with real audio and review the dependency licenses.
+
+### Build a Microsoft Store MSIX
+
+Start with the tested Windows x64 ZIP from the Windows workflow or `make windows`. Set `WINDOWS_ZIP` if the ZIP is outside `build-windows/`. Set `MSIX_TOOL` to the Windows SDK's `MakeAppx.exe` or Microsoft's [makemsix](https://github.com/microsoft/msix-packaging) built with packing support.
+
+Run `make msix-preview` to verify packaging with a local test identity. This unsigned preview is for inspection only.
+
+For `make msix`, export these environment variables from [Partner Center's Product identity page](https://learn.microsoft.com/en-us/windows/apps/publish/view-app-identity-details).
+
+| Environment variable | Value |
+| --- | --- |
+| MSIX_NAME | Package/Identity/Name |
+| MSIX_PUBLISHER | Package/Identity/Publisher, including CN= |
+| MSIX_PUBLISHER_DISPLAY_NAME | Package/Properties/PublisherDisplayName |
+| MSIX_DISPLAY_NAME | Exact reserved app title |
+| MSIX_VERSION | Four-part package version, initially 1.0.0.0. Increase it for updates and leave the fourth number at zero. |
+
+Both targets pack and unpack the app and compare each input file before writing the MSIX next to the ZIP. Only `Creator-store-x64.msix` is intended for Partner Center. Packaging does not upload or publish anything. Verify the app on Windows before release.
 
 ## Implementation and limits
 

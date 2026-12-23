@@ -159,7 +159,8 @@ double Timeline::scale() const {
 }
 int Timeline::xFor(int n) const { return head + qRound(n * scale()); }
 int Timeline::frameAt(int x) const {
-    return qBound(0, int((x - head) / scale()), qMax(0, e->project.length() - 1));
+    // Match xFor's rounded clip edges, including the first pixel after a split.
+    return qBound(0, int((x - head + 0.5) / scale()), qMax(0, e->project.length() - 1));
 }
 int Timeline::trackAt(int y) const {
     if (y < ruler)
@@ -255,6 +256,12 @@ void Timeline::paintEvent(QPaintEvent *event) {
     p.drawLine(x, 20, x, height());
     p.fillRect(x - 4, 18, 9, 6, QColor("#ff6c79"));
 }
+void Timeline::mouseDoubleClickEvent(QMouseEvent *ev) {
+    // Header buttons, bookmarks and ruler actions already ran on the first press.
+    const int row = trackAt(ev->pos().y());
+    if (row >= 0 && ev->pos().x() >= head && bookmarkAt(row, ev->pos()) < 0)
+        mousePressEvent(ev);
+}
 void Timeline::mousePressEvent(QMouseEvent *ev) {
     if (ev->button() != Qt::LeftButton)
         return;
@@ -290,11 +297,21 @@ void Timeline::mousePressEvent(QMouseEvent *ev) {
         return;
     }
     e->scope->setCurrentIndex(0);
-    if (moving || ev->modifiers().testFlag(Qt::AltModifier)) {
-        clip = l.index(n);
-        if (clip >= 0)
-            delta = n - l.clips[clip].at;
-        e->seek(n);
+    const bool canMove = moving || ev->modifiers().testFlag(Qt::AltModifier);
+    if (canMove || ev->type() == QEvent::MouseButtonDblClick) {
+        // frameAt clamps to the last frame, even in the empty area past the project.
+        const int index = x < xFor(e->project.length()) ? l.index(n) : -1;
+        if (index < 0) {
+            e->seek(n);
+            return;
+        }
+        const auto &piece = l.clips.at(index);
+        if (canMove) {
+            clip = index;
+            delta = n - piece.at;
+            pressPoint = ev->pos();
+        }
+        e->selectRange(piece.at, piece.end(), n);
     } else {
         anchor = n;
         e->selectRange(n, n + 1, n);
@@ -307,8 +324,10 @@ void Timeline::mouseMoveEvent(QMouseEvent *ev) {
     else if (anchor >= 0) {
         e->selectRange(qMin(anchor, n), qMax(anchor, n) + 1, n);
     } else if (clip >= 0) {
+        if (at < 0 && (ev->pos() - pressPoint).manhattanLength() < QApplication::startDragDistance())
+            return;
         drop = trackAt(ev->pos().y());
-        at = qMax(0, int((ev->pos().x() - head) / scale()) - delta);
+        at = qMax(0, int((ev->pos().x() - head + 0.5) / scale()) - delta);
         validDrop = false;
         if (drop >= 0) {
             try {

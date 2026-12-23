@@ -67,3 +67,10 @@ package: build
 clean:
 	@if test -f build/build.ninja; then cmake --build build --target clean; fi
 endif
+
+# Wrap an already tested Windows artifact, including when running on macOS.
+WINDOWS_ZIP ?= build-windows/Creator-windows-x64.zip
+MSIX_PYTHON ?= $(if $(filter UCRT64,$(MSYSTEM)),/ucrt64/bin/python.exe,python3)
+.PHONY: msix msix-preview
+msix msix-preview:
+	$(MSIX_PYTHON) tools/package_msix.py --zip "$(WINDOWS_ZIP)" $(if $(filter msix-preview,$@),--preview)

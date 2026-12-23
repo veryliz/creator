@@ -9,7 +9,7 @@ int main(int argc, char **argv) {
     SDL_SetMainReady();
     QApplication app(argc, argv);
     app.setApplicationName("Creator");
-    app.setApplicationVersion("0.1.0");
+    app.setApplicationVersion("0.1.1");
     app.setStyle("Fusion");
     app.setWindowIcon(QIcon(":/icon.png"));
     QFile css(":/style.qss");
