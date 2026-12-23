@@ -4,9 +4,29 @@ A C++20 video editor for Apple silicon with an experimental Windows x64 build. T
 
 ![Five-layer edit in Creator](tests/preview.png)
 
+## First-time Mac setup
+
+The build dependencies are not stored in Git, so set them up once after cloning. You need an Apple silicon Mac, [Homebrew](https://brew.sh) in `/opt/homebrew` and the macOS command line tools (`xcode-select --install`). Then run the following from the project root.
+
+```sh
+bash tools/mac-deps.sh
+make
+```
+
+The script installs any missing Homebrew packages (FFmpeg, OpenSSL 3, SDL2 and pkgconf) without upgrading the ones you have. It then fills the ignored `.sdk` directory, which takes about 400 MB:
+
+| Location | Contents | Source |
+| --- | --- | --- |
+| `.sdk/qt` | Qt 6.10.3 (qtbase) | Qt download servers, through aqtinstall |
+| `.sdk/mlt` | MLT 7.42.0, core and avformat modules | Compiled from the official source release |
+| `.sdk/cmake`, `.sdk/bin/ninja` | CMake 4.5.1 and Ninja 1.13.2 | PyPI |
+| `.sdk/bin/ffmpeg` | Standalone FFmpeg 9.0 bundled with the app | The imageio-ffmpeg 0.8.2 package on PyPI |
+
+Running the script again keeps components that are already there. To reinstall one, delete its folder or file first. MLT is linked to the Homebrew FFmpeg libraries, so if a Homebrew upgrade moves FFmpeg to a new major version, delete `.sdk/mlt` and run the script again.
+
 ## Mac Make targets
 
-Run these commands from the project root. The local Mac setup includes Qt, MLT, CMake, Ninja and FFmpeg in the ignored `.sdk` directory. It also uses Homebrew SDL2, OpenSSL 3, the FFmpeg libraries and the macOS command line tools.
+Run these commands from the project root after the first-time setup.
 
 | Command | Result |
 | --- | --- |
@@ -63,13 +83,15 @@ The CTest suites cover model operations, offscreen UI gestures, playback with a 
 
 ### Package on an Apple silicon Mac
 
-Set QTROOT to the Qt macos SDK directory, MLTROOT to the MLT installation prefix and FFMPEG_BIN to a standalone arm64 FFmpeg executable. The packaging helper expects the Homebrew SDL2 and OpenSSL 3 prefixes, Ninja, Python 3 and the macOS command line tools.
+Complete the [first-time Mac setup](#first-time-mac-setup). To use external SDKs instead, set QTROOT to the Qt macos SDK directory, MLTROOT to the MLT installation prefix and FFMPEG_BIN to a standalone arm64 FFmpeg executable. The packaging helper expects the Homebrew SDL2 and OpenSSL 3 prefixes, Ninja, Python 3 and the macOS command line tools.
 
 ```sh
 make package
 ```
 
 The helper assembles and signs a standalone app in build/dist, verifies its nested binaries, runs an integration pass and writes the ZIP into the build directory. macOS file providers can add Finder metadata to unpacked apps. For strict signature verification, extract the ZIP in a local unsynced folder.
+
+New Homebrew installations provide SDL2 through sdl2-compat, which loads SDL3 at run time. The packaging helper does not copy SDL3 yet, so a package built that way needs SDL3 on the destination Mac. Packages built with the original Homebrew SDL2 2.32.10 are not affected.
 
 ### Build a portable Windows x64 ZIP
 
