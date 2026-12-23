@@ -232,7 +232,7 @@ Packet Engine::frame(int n, QSize target, bool sound, bool original) {
 void exportMovie(const Project &p, int a, int b, const QString &dest,
                  const std::function<bool(int)> &progress) {
     require(0 <= a && a < b && b <= p.length(), "Empty export interval.");
-    require(allowed(b - a), "Register to export more than 10 seconds.");
+    require(allowed(b - a), QString("Register to export more than %1 seconds.").arg(freeExportSeconds));
     require(dest.endsWith(".mp4", Qt::CaseInsensitive), "Choose an MP4 file.");
     p.checkDestination(dest);
     Engine engine(p);

@@ -65,7 +65,7 @@ Both Mac builds include FFmpeg next to the Creator executable. Running `make` re
 
 ## Registration
 
-Exports of up to 300 frames at 30 fps are free, including a range inside a longer project. Longer exports use the existing certificate system. The editor reads prior status402.io and Cutfield registrations without rewriting them. New activations are stored in the native app's own local data directory.
+Exports of up to 30 seconds (900 frames at 30 fps) are free, including a selected range inside a longer project. Longer exports use the existing certificate system. The editor reads prior status402.io and Cutfield registrations without rewriting them. New activations are stored in the native app's own local data directory.
 
 For a new registration, use the existing Python Certificate Creator. In the native app, choose **☰ → Registration**, select the issued .cutkey and enter the matching email. The five-day window applies to first use. Once activated, the local registration continues to work after the certificate expires. Deleting that record or moving computers may require a new certificate. The source contains the public issuer certificate only.
 

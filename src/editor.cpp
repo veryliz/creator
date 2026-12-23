@@ -5,6 +5,9 @@
 
 namespace {
 using Fn = std::function<void()>;
+QString freeExportLabel() {
+    return QString("Free MP4 exports up to %1 seconds").arg(freeExportSeconds);
+}
 QPushButton *button(QString name, Fn action = {}, QString style = {}) {
     auto w = new QPushButton(name);
     w->setObjectName(style);
@@ -109,7 +112,7 @@ Editor::Editor() {
         site->setOpenExternalLinks(true);
         box->addWidget(site);
         box->addWidget(label("C++20   /   Qt 6   /   MLT   /   FFmpeg", "muted"));
-        box->addWidget(label(registeredEmail().isEmpty() ? "Free MP4 exports up to 10 seconds"
+        box->addWidget(label(registeredEmail().isEmpty() ? freeExportLabel()
                                                          : "Registered to " + registeredEmail()));
         box->addWidget(button("Close", [&] { dialog.accept(); }));
         dialog.exec();
@@ -208,7 +211,7 @@ Editor::Editor() {
     only = new QCheckBox("Export selected frames only");
     out->addWidget(only);
     out->addWidget(label("H.264   /   30 fps   /   AAC stereo", "muted"));
-    out->addWidget(exportStatus = label(registeredEmail().isEmpty() ? "Free exports up to 10 seconds"
+    out->addWidget(exportStatus = label(registeredEmail().isEmpty() ? freeExportLabel()
                                                                     : "Unlimited MP4 export",
                                         "tag"));
     clock = label("", "clock");
@@ -1010,9 +1013,10 @@ bool Editor::registration() {
     d.setFixedWidth(460);
     box->addWidget(logo());
     QString user = registeredEmail();
-    auto desc = label(user.isEmpty() ? "Exports of 10 seconds or less are free. Register within five days "
-                                       "of issue to permanently unlock longer exports."
-                                     : "Unlimited exports enabled for " + user);
+    auto desc = label(user.isEmpty()
+                          ? QString("Exports of %1 seconds or less are free. Register within five days "
+                                    "of issue to permanently unlock longer exports.").arg(freeExportSeconds)
+                          : "Unlimited exports enabled for " + user);
     desc->setWordWrap(true);
     box->addWidget(desc);
     auto email = new QLineEdit(user);

@@ -77,7 +77,7 @@ def verify(archive, directory):
     fixture = ROOT / "tests/fixture/Alpine journal.cutfield"
     subprocess.run([app / "Creator.exe", "--self-test", "--fixture", "--project", fixture,
                     "--save-test"], cwd=directory, env=env, check=True, timeout=240)
-    # Decode both streams from the ten-second export with the bundled encoder.
+    # Decode both streams from the 30-second export with the bundled encoder.
     subprocess.run([app / "ffmpeg.exe", "-v", "error", "-xerror", "-i", "native-test-output.mp4",
                     "-map", "0:v:0", "-map", "0:a:0", "-f", "null", "-"],
                    cwd=directory, env=env, check=True, timeout=60)

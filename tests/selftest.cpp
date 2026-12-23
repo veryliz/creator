@@ -40,11 +40,12 @@ int selfTest(const QStringList &args) {
     blur.mask(0, 120, true);
     blur.mask(30, 80, false);
     require(blur.index(40) < 0 && blur.index(80) >= 0, "Timed blur failed.");
-    require(allowed(300) && allowed(1) && !allowed(0) && allowed(301) == !registeredEmail().isEmpty(),
+    const bool registered = !registeredEmail().isEmpty();
+    require(!allowed(0) && allowed(1) && allowed(301) && allowed(900) && allowed(901) == registered,
             "Export rules failed.");
-    std::cout << "PASS edits, locks, gaps, moves, audio detach, timed masks, 300/301 frame policy. "
+    std::cout << "PASS edits, locks, gaps, moves, audio detach, timed masks, 900/901 frame policy. "
                  "Registration present: "
-              << !registeredEmail().isEmpty() << std::endl;
+              << registered << std::endl;
     int i = args.indexOf("--project");
     if (i < 0)
         return 0;
@@ -126,17 +127,27 @@ int selfTest(const QStringList &args) {
         out = QDir::current().filePath("native-test-output.mp4");
         require(!QFile::exists(out), "Test destination already exists.");
     }
-    exportMovie(p, 2, 302, out, [](int) { return true; });
-    require(Engine::importFile(out).end() == 300, "Ten second movie failed.");
-    if (!allowed(301)) {
+    // Repeat the short fixture in memory to test a 30-second selection inside a longer edit.
+    auto extended = p;
+    for (int offset = p.length(); offset < 902; offset += p.length()) {
+        for (int row = 0; row < p.tracks.size(); ++row) {
+            for (auto clip : p.tracks.at(row).clips) {
+                clip.at += offset;
+                extended.tracks[row].clips.append(clip);
+            }
+        }
+    }
+    exportMovie(extended, 2, 902, out, [](int) { return true; });
+    require(Engine::importFile(out).end() == 900, "30-second movie failed.");
+    if (!registered) {
         try {
-            exportMovie(p, 0, 301, temp.filePath("blocked.mp4"), [](int) { return true; });
+            exportMovie(extended, 0, 901, temp.filePath("blocked.mp4"), [](int) { return true; });
             return 1;
         } catch (const std::exception &err) {
             require(QString(err.what()).contains("Register"), "Wrong export error.");
         }
     } else
-        exportMovie(p, 0, 301, temp.filePath("registered.mp4"), [](int) { return true; });
-    std::cout << "PASS MLT decode and 10 second export with audio, longer-export policy." << std::endl;
+        exportMovie(extended, 0, 901, temp.filePath("registered.mp4"), [](int) { return true; });
+    std::cout << "PASS MLT decode and 30-second export with audio, longer-export policy." << std::endl;
     return 0;
 }
