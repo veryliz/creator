@@ -91,7 +91,7 @@ make package
 
 The helper assembles and signs a standalone app in build/dist, verifies its nested binaries, runs an integration pass and writes the ZIP into the build directory. macOS file providers can add Finder metadata to unpacked apps. For strict signature verification, extract the ZIP in a local unsynced folder.
 
-New Homebrew installations provide SDL2 through sdl2-compat, which loads SDL3 at run time. The packaging helper does not copy SDL3 yet, so a package built that way needs SDL3 on the destination Mac. Packages built with the original Homebrew SDL2 2.32.10 are not affected.
+New Homebrew installations provide SDL2 through sdl2-compat, which loads SDL3 at run time. The helper detects this and includes SDL3 in the app.
 
 ### Build a portable Windows x64 ZIP
 

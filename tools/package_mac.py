@@ -56,6 +56,10 @@ for path in binaries:
             name=Path(lib).name
             if not (frameworks/name).exists():
                 binary(Path(lib),frameworks/name)
+                # sdl2-compat opens libSDL3.dylib beside itself at run time, so otool does not list it.
+                if name.startswith('libSDL2') and b'libSDL3.dylib' in Path(lib).read_bytes():
+                    binary(Path('/opt/homebrew/opt/sdl3/lib/libSDL3.0.dylib'),frameworks/'libSDL3.0.dylib')
+                    (frameworks/'libSDL3.dylib').symlink_to('libSDL3.0.dylib')
             edits.extend(['-change',lib,'@rpath/'+name])
         elif lib.startswith('@rpath/'):
             if not (frameworks/lib[len('@rpath/'):]).exists():
