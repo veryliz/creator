@@ -1,6 +1,6 @@
 """Assemble a local Apple silicon development bundle in a fresh staging directory."""
 from pathlib import Path
-import argparse,subprocess,shutil,re
+import argparse,subprocess,shutil,re,plistlib
 
 def run(*args):
     return subprocess.check_output([str(a) for a in args],text=True)
@@ -15,12 +15,16 @@ frameworks=contents/'Frameworks'
 plugins=contents/'PlugIns'
 resources=contents/'Resources'
 frameworks.mkdir()
-licenses=Path(__file__).resolve().parents[1]/"licenses"
-if licenses.is_dir():
-    shutil.copytree(licenses,resources/"Licenses")
+root_dir=Path(__file__).resolve().parents[1]
+notices=resources/"Licenses"
+shutil.copytree(root_dir/"licenses",notices)
+shutil.copyfile(root_dir/"LICENSE",notices/"Creator-LICENSE.txt")
 exe=contents/'MacOS'/args.app.stem
 binaries=[]
+kegs=set()
 def binary(src,dest):
+    if "Cellar" in src.resolve().parts:
+        kegs.add(Path(*src.resolve().parts[:6]))
     dest.parent.mkdir(parents=True,exist_ok=True)
     if len(run('lipo','-archs',src).split())>1:
         run('lipo',src,'-thin','arm64','-output',dest)
@@ -71,6 +75,27 @@ for path in binaries:
     if path.parent==frameworks:edits.extend(['-id','@rpath/'+path.name])
     if edits:
         run('install_name_tool',*edits,path)
+# Record what is bundled, with its license files and the source it was built from.
+qt_version=plistlib.loads((args.qt/'lib/QtCore.framework/Versions/A/Resources/Info.plist').read_bytes())['CFBundleVersion']
+mlt_version=re.search(r'Version: (\S+)',(args.mlt/'lib/pkgconfig/mlt-framework-7.pc').read_text())[1]
+for sbom in (args.qt/'sbom').glob('qtbase-*[0-9].spdx'):
+    shutil.copyfile(sbom,notices/sbom.name)
+entries=[f"Qt {qt_version} (LGPL-3.0; components and their licenses are in the .spdx file)\n"
+         f"  https://download.qt.io/archive/qt/{qt_version.rsplit('.',1)[0]}/{qt_version}/submodules/qtbase-everywhere-src-{qt_version}.tar.xz",
+         f"MLT {mlt_version} (LGPL-2.1 and GPL-2.0-or-later)\n"
+         f"  https://github.com/mltframework/mlt/releases/download/v{mlt_version}/mlt-{mlt_version}.tar.gz"]
+for keg in sorted(kegs):
+    name,version=keg.parts[-2:]
+    files=[f for f in keg.iterdir() if re.match('licen[sc]e|copying|copyright|notice',f.name,re.I)]
+    formula=keg/'.brew'/(name+'.rb')
+    if not files:raise RuntimeError('No license file in '+str(keg))
+    folder=notices/name
+    folder.mkdir()
+    for f in files+[formula]:
+        (shutil.copytree if f.is_dir() else shutil.copyfile)(f,folder/f.name)
+    entries.append(f"{name} {version} (Homebrew; source and build steps are in {name}/{formula.name})\n  "+re.search(r'^  url "(.*?)"',formula.read_text(),re.M)[1])
+entries.append('Standalone FFmpeg encoder, Contents/MacOS/ffmpeg (GPL)\n  '+'\n  '.join(run(args.ffmpeg,'-version').splitlines()[:3]))
+(notices/'THIRD-PARTY.txt').write_text('Third-party software in this package\n\n'+'\n\n'.join(entries)+'\n')
 run('xattr','-cr',bundle)
 for path in binaries:
     if path!=exe:run('codesign','-f','-s','-',path)

@@ -1,6 +1,7 @@
 """Stage the MSYS2 UCRT64 runtime and test the portable ZIP before publishing."""
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
@@ -11,6 +12,17 @@ import pefile
 
 ROOT = Path(__file__).resolve().parents[1]
 BUILD = ROOT / "build-windows"
+# MSYS2 ships these packages without a license file. The texts are in the licenses folder.
+LICENSE_TEXTS = {
+    "ffmpeg": "ffmpeg-COPYING.GPLv3", "gmp": "ffmpeg-COPYING.LGPLv3", "gnutls": "ffmpeg-COPYING.LGPLv2.1",
+    "icu": "icu-LICENSE", "lame": "lame-COPYING", "libass": "libass-COPYING",
+    "libcaca": "ffmpeg-COPYING.LGPLv2.1", "libidn2": "ffmpeg-COPYING.LGPLv3",
+    "libssh": "ffmpeg-COPYING.LGPLv2.1", "libtheora": "libtheora-COPYING", "libvorbis": "libvorbis-COPYING",
+    "libvpx": "libvpx-LICENSE", "libx264": "x264-COPYING", "nettle": "ffmpeg-COPYING.LGPLv3",
+    "openal": "ffmpeg-COPYING.GPLv2", "opencore-amr": "opencore-amr-LICENSE", "p11-kit": "p11-kit-COPYING",
+    "rtmpdump": "ffmpeg-COPYING.LGPLv2.1", "x265": "x265-COPYING", "xvidcore": "ffmpeg-COPYING.GPLv2",
+    "zimg": "zimg-COPYING",
+}
 
 
 def imports(binary):
@@ -43,6 +55,44 @@ def bundle_dlls(app, sdk, system):
             included.add(name)
 
 
+def pacman_section(text, name):
+    match = re.search(rf"^%{name}%\n(.*?)(?:\n\n|\Z)", text, re.M | re.S)
+    return match[1].splitlines() if match else []
+
+
+def notices(app, sdk):
+    """Record every bundled MSYS2 package with its license files and source archive."""
+    owners = {}
+    for files in (sdk.parent / "var/lib/pacman/local").glob("*/files"):
+        paths = pacman_section(files.read_text(encoding="utf-8"), "FILES")
+        owners.update((p.lower(), (files.parent, paths)) for p in paths if p.lower().endswith((".dll", ".exe")))
+    packages = {}
+    for binary in [*app.rglob("*.dll"), app / "ffmpeg.exe"]:
+        relative = binary.relative_to(app).as_posix().lower()
+        relative = relative.replace("plugins/", "share/qt6/plugins/") if "/" in relative else "bin/" + relative
+        folder, paths = owners[f"{sdk.name}/{relative}".lower()]
+        packages[folder] = paths
+    entries = []
+    for folder, paths in sorted(packages.items()):
+        desc = (folder / "desc").read_text(encoding="utf-8")
+        name, base, version = (pacman_section(desc, key)[0] for key in ("NAME", "BASE", "VERSION"))
+        short = name.removeprefix("mingw-w64-ucrt-x86_64-")
+        texts = [p for p in paths if "/share/licenses/" in p and not p.endswith("/")]
+        for path in texts:
+            target = app / "licenses" / short / path.split("/share/licenses/")[1].partition("/")[2]
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(sdk.parent / path, target)
+        text = short + "/" if texts else LICENSE_TEXTS.get(short)
+        if text is None or not (app / "licenses" / text).exists():
+            raise FileNotFoundError(f"{name} has no license file. Add its text to licenses and LICENSE_TEXTS.")
+        license_ids = ", ".join(pacman_section(desc, "LICENSE")).replace("spdx:", "")
+        entries.append(f"{short} {version} ({license_ids}; see {text})\n"
+                       f"  https://repo.msys2.org/mingw/sources/{base}-{version}.src.tar.zst")
+    (app / "licenses/THIRD-PARTY.txt").write_text(
+        "Third-party software in this package\n\n" + "\n\n".join(entries) + "\n", encoding="utf-8")
+    print("Recorded", len(entries), "third-party packages")
+
+
 def stage(app, sdk):
     app.mkdir()
     shutil.copy2(BUILD / "Creator.exe", app)
@@ -62,7 +112,9 @@ def stage(app, sdk):
         shutil.copy2(sdk / "lib/mlt" / module, app / "lib/mlt")
     shutil.copytree(sdk / "share/mlt", app / "share/mlt")
     shutil.copytree(ROOT / "licenses", app / "licenses")
+    shutil.copy2(ROOT / "LICENSE", app / "licenses/Creator-LICENSE.txt")
     bundle_dlls(app, sdk, Path(os.environ["SystemRoot"]) / "System32")
+    notices(app, sdk)
 
 
 def verify(archive, directory):

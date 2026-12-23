@@ -119,7 +119,7 @@ Distribute the whole ZIP. Users extract the entire Creator folder and launch **C
 - MLT playlists decode and seek each track. The C++ compositor draws the layers and rectangular blur, and mixes 48 kHz stereo PCM. The preview buffers up to four frames. The exporter sends the same composition to FFmpeg for H.264 video and AAC audio, checks frame count, dimensions and audio, then commits the output.
 - The working canvas is 1920 × 1080 SDR. Larger output sizes upscale that canvas. A small preview and the final render can differ. Check time-critical edits on variable-rate footage and inspect blur coverage before sharing sensitive video.
 - There is no autosave, automatic media relinking, proxy generation or motion tracking. Save often. Test on copies of important projects. Hardware audio output, long projects, Windows deployment and public release packaging still need validation.
-- The licenses folder collects notices from the local build dependencies. Review the full dependency set and distribution requirements before a public release.
+- The packaging helpers collect the notices of the libraries they bundle. Review them and the distribution requirements before a public release.
 
 ## License
 
@@ -127,4 +127,4 @@ Copyright (C) 2026 the Creator authors.
 
 Creator is free software. You can redistribute it and modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License or, at your option, any later version. It comes without any warranty. See [LICENSE](LICENSE) for the full terms.
 
-The packaged apps include third-party software under its own licenses, such as Qt, MLT, FFmpeg, x264 and x265. The licenses folder holds the notices collected so far. The license does not grant rights to the status402.io name or logo.
+The packaged apps include third-party software under its own licenses, such as Qt, MLT, FFmpeg, x264 and x265. Each package has a licenses folder with their license texts and a `THIRD-PARTY.txt` file that lists the bundled versions and where to get their source. The license does not grant rights to the status402.io name or logo.
