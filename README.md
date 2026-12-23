@@ -19,6 +19,18 @@ Exports of up to 30 seconds are free. Register once to export longer videos:
 
 Use your remaining credit to create photos and videos with HappyWan. Ask **"Dreamer, create a video"**, or ask Dreamer what it can do. You can upload photos or create images, then turn them into a video and edit it in Creator.
 
+## Install Creator
+
+Download the ZIP for your system from the [latest release](https://github.com/veryliz/creator/releases/latest).
+
+**Mac** (Apple silicon, macOS 26 or newer): open the ZIP and move **Creator.app** to Applications. Version 0.1.0 is not notarized by Apple, so macOS blocks it the first time. To open it:
+
+1. Double-click **Creator.app** and dismiss the warning.
+2. Open **System Settings → Privacy & Security** and scroll down to **Security**.
+3. Next to the message about Creator, choose **Open Anyway** and confirm.
+
+**Windows** (x64, experimental): extract the whole ZIP and run **Creator.exe** from the extracted folder. The app is not signed. If SmartScreen appears, choose **More info → Run anyway**.
+
 ## About Creator
 
 A C++20 video editor for Apple silicon with an experimental Windows x64 build. The app includes Qt 6, MLT 7, SDL2, OpenSSL and FFmpeg. It runs locally without a Python environment. The existing Python editor and Certificate Creator can stay installed.
@@ -113,7 +125,21 @@ The helper assembles and signs a standalone app in build/dist, verifies its nest
 
 New Homebrew installations provide SDL2 through sdl2-compat, which loads SDL3 at run time. The helper detects this and includes SDL3 in the app.
 
-To build on GitHub instead, select **Actions → Build Creator for Mac → Run workflow** and download **Creator-mac-arm64.zip** from the successful run. The workflow is `.github/workflows/mac.yml`. It has the same ad hoc signature as a local build.
+To build on GitHub instead, select **Actions → Build Creator for Mac → Run workflow** and download **Creator-mac-arm64.zip** from the successful run. The workflow is `.github/workflows/mac.yml`. The app has an ad hoc signature unless you [set up signing](#sign-and-notarize-the-mac-app).
+
+### Sign and notarize the Mac app
+
+With an [Apple Developer Program](https://developer.apple.com/programs/) membership, the Mac workflow can sign and notarize the app so that it opens without **Open Anyway**. Add these repository secrets under **Settings → Secrets and variables → Actions**:
+
+| Secret | Value |
+| --- | --- |
+| `MACOS_CERTIFICATE` | A **Developer ID Application** certificate with its private key, exported as a `.p12` file and encoded with `base64` |
+| `MACOS_CERTIFICATE_PASSWORD` | The password of the `.p12` file |
+| `NOTARY_API_KEY` | The contents of the `.p8` file of an App Store Connect team API key with Developer access |
+| `NOTARY_KEY_ID` | The ID of that key |
+| `NOTARY_ISSUER` | The issuer ID shown above the list of keys |
+
+Without `MACOS_CERTIFICATE`, the workflow builds an app with an ad hoc signature. To sign locally, set CODESIGN_IDENTITY to the certificate name when you run `make package`. To notarize as well, set NOTARY_KEY to the path of the `.p8` file, NOTARY_KEY_ID and NOTARY_ISSUER.
 
 ### Build a portable Windows x64 ZIP
 

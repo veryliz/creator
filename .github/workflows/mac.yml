@@ -5,7 +5,7 @@ permissions:
 jobs:
   package:
     runs-on: macos-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
         with:
@@ -14,8 +14,48 @@ jobs:
         run: bash tools/mac-deps.sh
       - name: Compile and test
         run: make test JOBS=3
+      - name: Load signing certificate
+        env:
+          CERTIFICATE: ${{ secrets.MACOS_CERTIFICATE }}
+          CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+          API_KEY: ${{ secrets.NOTARY_API_KEY }}
+          API_KEY_ID: ${{ secrets.NOTARY_KEY_ID }}
+          API_ISSUER: ${{ secrets.NOTARY_ISSUER }}
+        run: |
+          if [[ -z $CERTIFICATE ]]; then
+            echo "::notice::No signing certificate is set up. The app will not be notarized."
+            exit 0
+          fi
+          for name in CERTIFICATE_PASSWORD API_KEY API_KEY_ID API_ISSUER; do
+            [[ -n ${!name} ]] || { echo "::error::The secret for $name is missing."; exit 1; }
+          done
+          umask 077
+          keychain="$RUNNER_TEMP/signing.keychain-db"
+          password=$(openssl rand -hex 24)
+          base64 --decode <<< "$CERTIFICATE" > "$RUNNER_TEMP/certificate.p12"
+          printf '%s\n' "$API_KEY" > "$RUNNER_TEMP/notary.p8"
+          security create-keychain -p "$password" "$keychain"
+          security set-keychain-settings -lut 7200 "$keychain"
+          security unlock-keychain -p "$password" "$keychain"
+          security import "$RUNNER_TEMP/certificate.p12" -f pkcs12 -k "$keychain" -P "$CERTIFICATE_PASSWORD" -T /usr/bin/codesign
+          rm "$RUNNER_TEMP/certificate.p12"
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$password" "$keychain" > /dev/null
+          security list-keychains -d user -s "$keychain" login.keychain-db
+          identity=$(security find-identity -v -p codesigning "$keychain" | awk '/Developer ID Application/ {print $2; exit}')
+          [[ -n $identity ]] || { echo "::error::The certificate is not a valid Developer ID Application certificate."; exit 1; }
+          {
+            echo "CODESIGN_IDENTITY=$identity"
+            echo "NOTARY_KEY=$RUNNER_TEMP/notary.p8"
+            echo "NOTARY_KEY_ID=$API_KEY_ID"
+            echo "NOTARY_ISSUER=$API_ISSUER"
+          } >> "$GITHUB_ENV"
       - name: Package and test standalone app
         run: make package JOBS=3
+      - name: Remove signing certificate
+        if: always()
+        run: |
+          security delete-keychain "$RUNNER_TEMP/signing.keychain-db" 2>/dev/null || true
+          rm -f "$RUNNER_TEMP/certificate.p12" "$RUNNER_TEMP/notary.p8"
       - uses: actions/upload-artifact@v7
         with:
           path: build/Creator-mac-arm64.zip

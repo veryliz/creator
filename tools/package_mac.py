@@ -7,6 +7,7 @@ def run(*args):
 parser=argparse.ArgumentParser()
 for arg in ("app","qt","mlt","ffmpeg","stage"):
     parser.add_argument("--"+arg,type=Path,required=True)
+parser.add_argument("--identity",default="-",help="Developer ID Application identity. The default is an ad hoc signature.")
 args=parser.parse_args()
 bundle=args.stage/args.app.name
 shutil.copytree(args.app,bundle,symlinks=True)
@@ -101,9 +102,12 @@ if 'Cellar' not in args.ffmpeg.resolve().parts:
     print('Warning: add the notices and source of',args.ffmpeg,'yourself. It is not from Homebrew.')
 (notices/'THIRD-PARTY.txt').write_text('Third-party software in this package\n\n'+'\n\n'.join(entries)+'\n')
 run('xattr','-cr',bundle)
+sign=['codesign','-f','-s',args.identity]
+# Notarization needs the hardened runtime. It rejects ad hoc signed libraries, so use it only with an identity.
+if args.identity!='-':sign+=['--options','runtime','--timestamp']
 for path in binaries:
-    if path!=exe:run('codesign','-f','-s','-',path)
-for fw in frameworks.glob('*.framework'):run('codesign','-f','-s','-',fw)
-run('codesign','-f','-s','-',bundle)
+    if path!=exe:run(*sign,path)
+for fw in frameworks.glob('*.framework'):run(*sign,fw)
+run(*sign,bundle)
 run('codesign','--verify','--strict','--deep',bundle)
 print('Verified',len(binaries),'binaries in',bundle)

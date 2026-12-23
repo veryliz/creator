@@ -55,8 +55,9 @@ run: build
 package: build
 	@mkdir -p build/dist
 	@stage=$$(mktemp -d "$(CURDIR)/build/dist/.stage.XXXXXX") && \
-	python3 tools/package_mac.py --app build/Creator.app --qt "$(QTROOT)" --mlt "$(MLTROOT)" --ffmpeg "$(FFMPEG_BIN)" --stage "$$stage" && \
+	python3 tools/package_mac.py --app build/Creator.app --qt "$(QTROOT)" --mlt "$(MLTROOT)" --ffmpeg "$(FFMPEG_BIN)" --stage "$$stage" --identity "$(or $(CODESIGN_IDENTITY),-)" && \
 	env -u MLT_REPOSITORY -u MLT_DATA PATH=/usr/bin:/bin:/usr/sbin:/sbin QT_QPA_PLATFORM=offscreen SDL_AUDIODRIVER=dummy "$$stage/Creator.app/Contents/MacOS/Creator" --self-test --fixture --project "tests/fixture/Alpine journal.cutfield" && \
+	{ test -z "$(NOTARY_KEY)" || bash tools/notarize_mac.sh "$$stage/Creator.app"; } && \
 	ditto -c -k --keepParent --norsrc --noextattr "$$stage/Creator.app" "$$stage/Creator-mac-arm64.zip" && \
 	( if test -d build/dist/Creator.app; then mv build/dist/Creator.app "$$stage/previous.app"; fi ) && \
 	mv "$$stage/Creator.app" build/dist/Creator.app && \
