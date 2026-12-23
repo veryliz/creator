@@ -72,6 +72,15 @@ int selfTest(const QStringList &args) {
     require(editor.pos == 85 && !editor.monitor->image.isNull(), "Seek failed.");
     if (args.contains("--snapshot") && !QFile::exists("native-window.png"))
         editor.grab().save("native-window.png");
+    if (args.contains("--fixture")) {
+        editor.monitor->setZoom(2.0, editor.monitor->rect().center());
+        waitOn([&] { return !editor.pending; });
+        require(editor.monitor->image.size() == canvas.size(), "Magnified preview lost detail.");
+        if (args.contains("--snapshot") && !QFile::exists("native-zoom.png"))
+            editor.grab().save("native-zoom.png");
+        editor.zoomFit->click();
+        waitOn([&] { return !editor.pending; });
+    }
     // Drag across row boundaries, keeping the initial row active.
     auto timeline = editor.timeline;
     auto drag = [&](QEvent::Type type, int frame, int row) {

@@ -1,13 +1,78 @@
 #include "editor.h"
+#include <cmath>
+
 Monitor::Monitor(Editor *editor) : e(editor) {
     setMinimumSize(300, 165);
     setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
 }
+// Keep the center in image coordinates so resizing the window preserves the view.
+static int viewOffset(int viewport, int extent, double center) {
+    if (extent <= viewport)
+        return (viewport - extent) / 2;
+    return qBound(viewport - extent, qRound(viewport * 0.5 - center * extent), 0);
+}
 QRect Monitor::area() const {
-    QRect r(QPoint(),
-            (tool.isEmpty() ? e->project.size : canvas.size()).scaled(size(), Qt::KeepAspectRatio));
-    r.moveCenter(rect().center());
-    return r;
+    auto source = tool.isEmpty() ? e->project.size : canvas.size();
+    auto extent = (source.scaled(size(), Qt::KeepAspectRatio) * zoom).expandedTo({1, 1});
+    return QRect(QPoint(viewOffset(width(), extent.width(), center.x()),
+                        viewOffset(height(), extent.height(), center.y())), extent);
+}
+void Monitor::setOrigin(QPointF origin, QSize extent) {
+    auto axis = [](int viewport, int length, double start) {
+        if (length <= viewport)
+            return 0.5;
+        return (viewport * 0.5 - qBound(double(viewport - length), start, 0.0)) / length;
+    };
+    center = {axis(width(), extent.width(), origin.x()), axis(height(), extent.height(), origin.y())};
+    update();
+}
+void Monitor::setZoom(double value, QPointF pivot) {
+    if (!e->project.length() || !drag.isNull() || panButton != Qt::NoButton)
+        return;
+    value = qBound(minZoom, value, maxZoom);
+    if (qFuzzyCompare(value, 1.0))
+        value = 1.0;
+    if (value == zoom)
+        return;
+    const auto before = area();
+    const bool detailChanged = (zoom > 1.0) != (value > 1.0);
+    zoom = value;
+    const auto extent = area().size();
+    if (!before.contains(pivot.toPoint()))
+        pivot = QPointF(width() * 0.5, height() * 0.5);
+    const auto offset = pivot - before.topLeft();
+    setOrigin(pivot - QPointF(offset.x() * extent.width() / before.width(),
+                              offset.y() * extent.height() / before.height()), extent);
+    updateCursor();
+    e->updateZoomControls();
+    if (detailChanged && !e->playing && tool.isEmpty())
+        e->preview();
+}
+void Monitor::updateCursor() {
+    if (panButton != Qt::NoButton)
+        setCursor(Qt::ClosedHandCursor);
+    else if (!tool.isEmpty())
+        setCursor(Qt::CrossCursor);
+    else if (zoom > 1.0)
+        setCursor(Qt::OpenHandCursor);
+    else
+        unsetCursor();
+}
+bool Monitor::event(QEvent *ev) {
+    if (ev->type() == QEvent::NativeGesture) {
+        auto gesture = static_cast<QNativeGestureEvent *>(ev);
+        if (gesture->gestureType() == Qt::ZoomNativeGesture) {
+            setZoom(zoom * (1.0 + gesture->value()), gesture->position());
+            return true;
+        }
+    }
+    return QWidget::event(ev);
+}
+void Monitor::wheelEvent(QWheelEvent *ev) {
+    const double steps = ev->pixelDelta().isNull() ? ev->angleDelta().y() / 120.0
+                                                   : ev->pixelDelta().y() / 100.0;
+    setZoom(zoom * std::pow(1.25, steps), ev->position());
+    ev->accept();
 }
 void Monitor::paintEvent(QPaintEvent *) {
     QPainter p(this);
@@ -72,13 +137,24 @@ QRect Monitor::overlayRect() const {
                  QSize(qRound(l->rect.width() * sx), qRound(l->rect.height() * sy)));
 }
 void Monitor::mousePressEvent(QMouseEvent *ev) {
-    if (ev->button() != Qt::LeftButton)
+    if (panButton != Qt::NoButton || !drag.isNull())
         return;
     if (!e->project.length()) {
-        e->browse();
+        if (ev->button() == Qt::LeftButton)
+            e->browse();
         return;
     }
-    if (tool.isEmpty() || !area().contains(ev->pos()))
+    const bool pan = tool.isEmpty() || ev->modifiers().testFlag(Qt::AltModifier);
+    if (ev->button() == Qt::MiddleButton || (ev->button() == Qt::LeftButton && pan)) {
+        if (zoom > 1.0) {
+            panButton = ev->button();
+            panStart = ev->pos();
+            panOrigin = area().topLeft();
+            updateCursor();
+        }
+        return;
+    }
+    if (ev->button() != Qt::LeftButton || !area().contains(ev->pos()))
         return;
     anchor = ev->pos();
     drag = QRect(anchor, anchor);
@@ -101,6 +177,10 @@ void Monitor::mousePressEvent(QMouseEvent *ev) {
     }
 }
 void Monitor::mouseMoveEvent(QMouseEvent *ev) {
+    if (panButton != Qt::NoButton) {
+        setOrigin(panOrigin + ev->pos() - panStart, area().size());
+        return;
+    }
     if (drag.isNull())
         return;
     auto view = area();
@@ -113,6 +193,12 @@ void Monitor::mouseMoveEvent(QMouseEvent *ev) {
     update();
 }
 void Monitor::mouseReleaseEvent(QMouseEvent *ev) {
+    if (panButton != Qt::NoButton && panButton == ev->button()) {
+        mouseMoveEvent(ev);
+        panButton = Qt::NoButton;
+        updateCursor();
+        return;
+    }
     if (ev->button() != Qt::LeftButton || drag.isNull())
         return;
     mouseMoveEvent(ev);

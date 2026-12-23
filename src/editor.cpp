@@ -106,7 +106,7 @@ Editor::Editor() {
         box->setContentsMargins(26, 24, 26, 24);
         box->setSpacing(16);
         box->addWidget(logo());
-        box->addWidget(label("Creator video editor   ·   0.1.1", "heading"));
+        box->addWidget(label("Creator video editor   ·   0.1.2", "heading"));
         box->addWidget(label("Developed by Emrah Gozcu"));
         auto site = new QLabel("<a style='color:#83bafe' href='https://status402.io/'>status402.io</a>");
         site->setOpenExternalLinks(true);
@@ -225,7 +225,21 @@ Editor::Editor() {
     connect(last, &QSpinBox::valueChanged, this, [this](int n) { selectRange(qMin(a, n), n + 1, n); });
     play = button("▶   Play", [this] { togglePlay(); }, "primary");
     play->setFixedWidth(95);
-    root->addLayout(row({clock, duration, nullptr, button("◀", [this] { step(-1); }), play,
+    auto zoomBy = [this](double factor) {
+        monitor->setZoom(monitor->zoom * factor, monitor->rect().center());
+    };
+    zoomOut = button("−", [zoomBy] { zoomBy(0.8); });
+    zoomFit = button("Fit", [this] { monitor->setZoom(1.0, monitor->rect().center()); });
+    zoomIn = button("+", [zoomBy] { zoomBy(1.25); });
+    zoomFit->setFixedWidth(64);
+    zoomIn->setAccessibleName("Zoom preview in");
+    zoomOut->setAccessibleName("Zoom preview out");
+    zoomFit->setAccessibleName("Fit preview to window");
+    zoomIn->setToolTip("Zoom in. Scroll or pinch over the preview to zoom at the pointer.");
+    zoomOut->setToolTip("Zoom out");
+    zoomFit->setToolTip("Fit preview to window. Drag to pan when zoomed in, or Alt/Option-drag while editing.");
+    root->addLayout(row({clock, duration, zoomOut, zoomFit, zoomIn, nullptr,
+                         button("◀", [this] { step(-1); }), play,
                          button("▶", [this] { step(1); }), nullptr, label("First", "muted"), first,
                          label("Last", "muted"), last, selected}));
     scroll = new QScrollArea;
@@ -295,6 +309,10 @@ Editor::Editor() {
         });
         return sc;
     };
+    key(QKeySequence("Ctrl++"), [zoomBy] { zoomBy(1.25); });
+    key(QKeySequence("Ctrl+="), [zoomBy] { zoomBy(1.25); });
+    key(QKeySequence("Ctrl+-"), [zoomBy] { zoomBy(0.8); });
+    key(QKeySequence("Ctrl+0"), [this] { zoomFit->click(); });
     key(Qt::Key_Space, [this] { togglePlay(); });
     key(Qt::Key_S, [this] { edit("split"); });
     key(Qt::Key_D, [this] { edit("delete"); });
@@ -353,6 +371,13 @@ void Editor::updateTime() {
                                    : "No selection");
     updateActions();
     timeline->update();
+}
+void Editor::updateZoomControls() {
+    const bool loaded = project.length() > 0;
+    zoomOut->setEnabled(loaded && monitor->zoom > Monitor::minZoom);
+    zoomIn->setEnabled(loaded && monitor->zoom < Monitor::maxZoom);
+    zoomFit->setEnabled(loaded);
+    zoomFit->setText(monitor->zoom == 1.0 ? "Fit" : QString::number(qRound(monitor->zoom * 100)) + "%");
 }
 void Editor::updateActions() {
     auto l = layer();
@@ -421,13 +446,16 @@ void Editor::refresh() {
     timeline->resetDrag();
     engine.reset();
     monitor->tool.clear();
-    monitor->unsetCursor();
     monitor->drag = {};
+    monitor->panButton = Qt::NoButton;
     int len = project.length(), max = qMax(0, len - 1);
     if (!len) {
+        monitor->zoom = 1.0;
         hasSelection = false;
         scope->setCurrentIndex(0);
     }
+    monitor->updateCursor();
+    updateZoomControls();
     a = qBound(0, a, max);
     b = qBound(a + 1, b, max + 1);
     pos = qBound(0, pos, max);
@@ -614,13 +642,15 @@ void Editor::preview() {
             preview();
         }
     });
+    // A magnified preview uses the working canvas resolution, never an 8x render buffer.
+    const auto bounds = monitor->zoom > 1.0 ? canvas.size() : QSize(960, 540);
+    const auto target = project.size.scaled(bounds, Qt::KeepAspectRatio).expandedTo({2, 2});
     watcher->setFuture(QtConcurrent::run(&decodePool, [p = project, n = playing ? nextDecode : pos,
-                                                       audio = playing, cache = engine, original] {
+                                                       audio = playing, cache = engine, original, target] {
         Reply reply;
         try {
             reply.renderer = cache ? cache : std::make_shared<Engine>(p);
-            auto size = p.size.scaled(960, 540, Qt::KeepAspectRatio).expandedTo({2, 2});
-            reply.packet = reply.renderer->frame(n, size, audio, original);
+            reply.packet = reply.renderer->frame(n, target, audio, original);
         } catch (const std::exception &err) {
             reply.error = err.what();
         }
@@ -693,7 +723,8 @@ void Editor::tool(QString mode) {
     monitor->tool = mode;
     monitor->drag = {};
     updateTime();
-    monitor->setCursor(mode.isEmpty() ? Qt::ArrowCursor : Qt::CrossCursor);
+    monitor->panButton = Qt::NoButton;
+    monitor->updateCursor();
     monitor->update();
     preview();
 }
@@ -975,6 +1006,7 @@ void Editor::load(QString file) {
         moveMode->setChecked(false);
         only->setChecked(false);
         monitor->image = {};
+        monitor->zoom = 1.0;
         refresh();
         info(file.isEmpty() ? "New project." : "Project opened.");
     } catch (const std::exception &err) {

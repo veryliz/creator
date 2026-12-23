@@ -13,6 +13,16 @@ public:
     QRect drag, initial;
     enum Gesture { Create, Move, Resize };
     Gesture gesture = Create;
+    static constexpr double minZoom = 0.25, maxZoom = 8.0;
+    double zoom = 1.0;
+    QPointF center{0.5, 0.5};
+    Qt::MouseButton panButton = Qt::NoButton;
+    QPoint panStart, panOrigin;
+    void setZoom(double value, QPointF pivot);
+    void setOrigin(QPointF origin, QSize extent);
+    void updateCursor();
+    bool event(QEvent *) override;
+    void wheelEvent(QWheelEvent *) override;
     QRect overlayRect() const;
     QRect area() const;
     void paintEvent(QPaintEvent *) override;
@@ -63,6 +73,8 @@ public:
     Timeline *timeline;
     QScrollArea *scroll;
     QLabel *clock, *duration, *title, *selected, *hint, *layerName, *exportStatus;
+    QPushButton *zoomOut, *zoomFit, *zoomIn;
+    void updateZoomControls();
     QPushButton *play, *moveMode, *exportBtn, *lockBtn, *visibleBtn, *deleteBtn, *duplicateBtn, *keepBtn,
         *splitBtn;
     QPushButton *drawBtn, *detachBtn, *timingBtn, *hideMask, *showMask, *applyLayer;

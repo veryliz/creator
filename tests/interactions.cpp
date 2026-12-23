@@ -13,13 +13,81 @@ template <typename Fn> void rejected(Fn fn) {
 bool silence(const Packet &packet) {
     return std::all_of(packet.pcm.begin(), packet.pcm.end(), [](auto v) { return v == 0; });
 }
-void gesture(QWidget *w, QPoint start, QPoint end) {
+void gesture(QWidget *w, QPoint start, QPoint end, Qt::KeyboardModifiers modifiers = Qt::NoModifier) {
     for (auto type : {QEvent::MouseButtonPress, QEvent::MouseMove, QEvent::MouseButtonRelease}) {
         QPointF p = type == QEvent::MouseButtonPress ? start : end;
         QMouseEvent ev(type, p, p, type == QEvent::MouseMove ? Qt::NoButton : Qt::LeftButton,
-                       type == QEvent::MouseButtonRelease ? Qt::NoButton : Qt::LeftButton, Qt::NoModifier);
+                       type == QEvent::MouseButtonRelease ? Qt::NoButton : Qt::LeftButton, modifiers);
         QApplication::sendEvent(w, &ev);
     }
+}
+void viewportChecks(Editor &e) {
+    auto m = e.monitor;
+    const auto fit = m->area();
+    const auto start = m->rect().center();
+    const auto pivot = start + QPoint(32, 18);
+    const auto state = e.state();
+    const auto edits = e.past.size();
+    auto wheel = [&](int ticks) {
+        QWheelEvent event(pivot, m->mapToGlobal(pivot), {}, {0, ticks * 120}, Qt::NoButton,
+                          Qt::NoModifier, Qt::NoScrollPhase, false);
+        QApplication::sendEvent(m, &event);
+    };
+    wheel(5);
+    auto view = m->area();
+    auto relative = [pivot](QRect r) {
+        return QPointF(double(pivot.x() - r.x()) / r.width(), double(pivot.y() - r.y()) / r.height());
+    };
+    require(m->zoom > 3 && (relative(view) - relative(fit)).manhattanLength() < 0.002,
+            "Preview zoom drifted from its pointer.");
+    gesture(m, start, start + QPoint(20, -10));
+    require(m->area() == view.translated(20, -10), "Preview pan failed.");
+    gesture(m, start, start + QPoint(10000, 10000));
+    require(m->area().topLeft() == QPoint(), "Preview panned beyond the image.");
+    wheel(30);
+    require(!e.zoomIn->isEnabled() && m->zoom == Monitor::maxZoom, "Zoom-in limit failed.");
+    wheel(-30);
+    require(!e.zoomOut->isEnabled() && m->zoom == Monitor::minZoom, "Zoom-out limit failed.");
+    e.zoomFit->click();
+    require(m->area() == fit && e.zoomFit->text() == "Fit" && e.pos == state.pos &&
+                e.project.crop == state.project.crop && e.project.size == state.project.size &&
+                e.past.size() == edits, "Zoom changed the edit or failed to reset.");
+    e.zoomIn->click();
+    require(e.zoomFit->text() == "125%", "Zoom button failed.");
+    e.zoomOut->click();
+    require(m->area() == fit, "Zoom buttons did not restore Fit.");
+    QNativeGestureEvent pinch(Qt::ZoomNativeGesture, QPointingDevice::primaryPointingDevice(), 2,
+                              pivot, m->mapTo(&e, pivot), m->mapToGlobal(pivot), 0.5, {});
+    QApplication::sendEvent(m, &pinch);
+    require(m->zoom == 1.5, "Pinch did not zoom the preview.");
+    auto shortcut = [&](Qt::Key k) {
+        QKeyEvent press(QEvent::KeyPress, k, Qt::ControlModifier);
+        QApplication::sendEvent(e.timeline, &press);
+        QKeyEvent release(QEvent::KeyRelease, k, Qt::ControlModifier);
+        QApplication::sendEvent(e.timeline, &release);
+    };
+    e.timeline->setFocus();
+    shortcut(Qt::Key_0);
+    require(m->area() == fit, "Fit shortcut failed.");
+    shortcut(Qt::Key_Equal);
+    require(m->zoom == 1.25, "Zoom-in shortcut failed.");
+    shortcut(Qt::Key_Minus);
+    require(m->area() == fit, "Zoom-out shortcut failed.");
+    e.tool("crop");
+    m->setZoom(2, start);
+    view = m->area();
+    gesture(m, start, start + QPoint(12, 7), Qt::AltModifier);
+    require(m->area() == view.translated(12, 7) && e.past.size() == edits, "Pan applied a crop.");
+    view = m->area();
+    QPoint first = view.topLeft() + QPoint(view.width() * 3 / 8, view.height() * 3 / 8);
+    gesture(m, first, first + QPoint(view.width() / 4 - 1, view.height() / 4 - 1));
+    auto crop = e.project.crop;
+    require((crop.topLeft() - QPoint(720, 404)).manhattanLength() <= 4 &&
+                qAbs(crop.width() - 480) <= 2 && qAbs(crop.height() - 270) <= 2,
+            "Zoomed crop missed its canvas coordinates.");
+    e.undo();
+    e.zoomFit->click();
+    std::cout << "PASS preview wheel, pinch, shortcuts, pointer anchoring, pan, Fit and zoomed crop." << std::endl;
 }
 void timelineChecks(Editor &e) {
     auto t = e.timeline;
@@ -112,6 +180,7 @@ void modelChecks() {
               << std::endl;
 }
 void interactionChecks(Editor &e, const Project &fixture, const QStringList &args) {
+    viewportChecks(e);
     timelineChecks(e);
     e.dirty = false;
     e.load({});

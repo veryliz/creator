@@ -23,7 +23,7 @@ Use your remaining credit to create photos and videos with HappyWan. Ask **"Drea
 
 Download the ZIP for your system from the [latest release](https://github.com/veryliz/creator/releases/latest).
 
-**Mac** (Apple silicon, macOS 26 or newer): open the ZIP and move **Creator.app** to Applications. Version 0.1.1 is not notarized by Apple, so macOS blocks it the first time. To open it:
+**Mac** (Apple silicon, macOS 26 or newer): open the ZIP and move **Creator.app** to Applications. Version 0.1.2 is not notarized by Apple, so macOS blocks it the first time. To open it:
 
 1. Double-click **Creator.app** and dismiss the warning.
 2. Open **System Settings → Privacy & Security** and scroll down to **Security**.
@@ -84,6 +84,8 @@ Both Mac builds include FFmpeg next to the Creator executable. Running `make` re
 | --- | --- |
 | Import movies, stills or sound | **Append → Import**, click the empty preview, or drop files on the window. Each file gets a new track. Pictures follow the last picture. Audio begins at the playhead. |
 | Create an empty track | **Append → Blank Video Layer** or **Blank Audio Layer**. New projects start with no tracks. |
+| Zoom the preview | Scroll or pinch over the preview, or use **−** and **+** next to the timecode. The percentage is relative to Fit (25–800%). Click the percentage to fit the video again. Keyboard shortcuts are **Ctrl +**, **Ctrl −** and **Ctrl 0** (use **⌘** on Mac). |
+| Pan the preview | Drag the zoomed image. While cropping, moving an overlay or drawing a blur, hold **Option** or **Alt** and drag, or drag with the middle mouse button. Preview zoom and pan leave export framing unchanged. |
 | Select frames | Click a frame or drag across a range. Double-click a clip to select it from start to end. After a split, only the clicked piece is selected. Shift with an arrow extends the range. Drag on the ruler to scrub. Escape clears a selection. |
 | Cut or hold a frame | **S** splits at the playhead. **D** clears selected frames and leaves a gap. **Duplicate** on a single frame adds a silent hold. **Keep only** shifts the retained segment to frame zero. |
 | Edit several layers | Select a range, then change **This track** to **All unlocked**. Delete, Duplicate and Keep only follow that choice. A new drag returns to one track. |
@@ -93,7 +95,7 @@ Both Mac builds include FFmpeg next to the Creator executable. Running `make` re
 | Make blur intermittent | Highlight a range and choose **Blur area**. Draw the rectangle. On that blur layer, select another interval and choose **Show in range** or **Hide in range**. Without a selection a new blur runs from the playhead to the end. |
 | Frame the output | Draw a **Crop** box or use **Output** for presets and even dimensions. Choose **Fit** for padding or **Fill** for trimmed edges. Clear **Use crop size for output** to keep the chosen pixel dimensions. |
 | Protect a layer | Click its padlock. The colored dot controls visibility and sound. Both settings persist in the project. |
-| Navigate a cut | **B** adds a named track bookmark. Click a flag or open **Bookmarks**. The lower toolbar provides zoom, Undo and Redo. |
+| Navigate a cut | **B** adds a named track bookmark. Click a flag or open **Bookmarks**. The lower toolbar provides timeline zoom, Undo and Redo. |
 
 ## Registration
 
